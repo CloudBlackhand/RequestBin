@@ -1,0 +1,85 @@
+import {
+  createBinInputSchema,
+  listRequestsQuerySchema,
+  type BinMetadata,
+  type CreateBinResponse,
+} from '@requestbin/shared';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { RequestQueryService } from '../requests/request-query-service';
+import type { BinStore } from '../storage/types';
+import type { BinService } from './bin-service';
+
+export interface BinRoutesOptions {
+  bins: BinService;
+  queries: RequestQueryService;
+  store: BinStore;
+}
+
+type BinParams = { Params: { binId: string } };
+type RequestParams = { Params: { binId: string; requestId: string } };
+
+const detailQuerySchema = z.object({
+  redact: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+});
+
+export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
+  const { bins, queries, store } = opts;
+  const authorize = (req: FastifyRequest<BinParams>) =>
+    bins.authorize(req.params.binId, req.headers.authorization);
+
+  app.post('/api/v1/bins', async (req, reply) => {
+    const input = createBinInputSchema.parse(req.body ?? {});
+    const { bin, token } = await bins.create(input);
+    const body: CreateBinResponse = {
+      id: bin.id,
+      name: bin.name,
+      captureUrl: bins.captureUrl(bin.id),
+      dashboardUrl: bins.dashboardUrl(bin.id, token),
+      managementToken: token,
+      createdAt: bin.createdAt.toISOString(),
+      expiresAt: bin.expiresAt.toISOString(),
+    };
+    return reply.code(201).send(body);
+  });
+
+  app.get<BinParams>('/api/v1/bins/:binId', async (req) => {
+    const bin = await authorize(req);
+    const body: BinMetadata = {
+      id: bin.id,
+      name: bin.name,
+      captureUrl: bins.captureUrl(bin.id),
+      createdAt: bin.createdAt.toISOString(),
+      expiresAt: bin.expiresAt.toISOString(),
+      requestCount: await store.countRequests(bin.id),
+    };
+    return body;
+  });
+
+  app.delete<BinParams>('/api/v1/bins/:binId', async (req, reply) => {
+    const bin = await authorize(req);
+    await bins.delete(bin.id);
+    return reply.code(204).send();
+  });
+
+  app.get<BinParams>('/api/v1/bins/:binId/requests', async (req) => {
+    const bin = await authorize(req);
+    const query = listRequestsQuerySchema.parse(req.query);
+    return queries.list(bin.id, query);
+  });
+
+  app.delete<BinParams>('/api/v1/bins/:binId/requests', async (req, reply) => {
+    const bin = await authorize(req);
+    await store.clearRequests(bin.id);
+    return reply.code(204).send();
+  });
+
+  app.get<RequestParams>('/api/v1/bins/:binId/requests/:requestId', async (req) => {
+    const bin = await authorize(req);
+    const { redact } = detailQuerySchema.parse(req.query);
+    return queries.detail(bin.id, req.params.requestId, redact);
+  });
+}

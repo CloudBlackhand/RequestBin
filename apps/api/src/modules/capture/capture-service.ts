@@ -1,0 +1,45 @@
+import type { Config } from '../../config';
+import type { BinRecord, BinStore, CapturedRequestRecord } from '../storage/types';
+import { headersFromRaw, normalizeBody, parseQuery, pathFromUrl } from './normalize';
+
+export interface IncomingRequest {
+  method: string;
+  url: string;
+  rawHeaders: readonly string[];
+  body: Buffer | undefined;
+  ip: string | null;
+}
+
+export class CaptureService {
+  constructor(
+    private readonly store: BinStore,
+    private readonly config: Config,
+    private readonly newRequestId: () => string,
+    private readonly clock: () => Date,
+  ) {}
+
+  async capture(bin: BinRecord, incoming: IncomingRequest): Promise<CapturedRequestRecord> {
+    const headers = headersFromRaw(incoming.rawHeaders);
+    const contentType = headers['content-type']?.[0] ?? null;
+    const body = normalizeBody(incoming.body, contentType);
+    const record: CapturedRequestRecord = {
+      id: this.newRequestId(),
+      binId: bin.id,
+      method: incoming.method,
+      path: pathFromUrl(incoming.url),
+      query: parseQuery(incoming.url),
+      headers,
+      contentType,
+      bodyRaw: body.raw,
+      bodyEncoding: body.encoding,
+      bodyParsedJson: body.parsed,
+      bodyIsJson: body.isJson,
+      bodySizeBytes: body.sizeBytes,
+      sourceIp: incoming.ip,
+      userAgent: headers['user-agent']?.[0] ?? null,
+      receivedAt: this.clock(),
+    };
+    await this.store.addRequest(record, this.config.MAX_REQUESTS_PER_BIN);
+    return record;
+  }
+}
