@@ -12,6 +12,8 @@ import { BinService, type Clock } from './modules/bins/bin-service';
 import { captureRoutes } from './modules/capture/capture-routes';
 import { CaptureService } from './modules/capture/capture-service';
 import { RequestQueryService } from './modules/requests/request-query-service';
+import { EventBus } from './modules/realtime/events';
+import { sseRoutes } from './modules/realtime/sse-routes';
 import { InMemoryStore } from './modules/storage/in-memory-store';
 import type { BinStore } from './modules/storage/types';
 
@@ -47,6 +49,28 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   });
   app.server.maxHeadersCount = config.MAX_HEADER_COUNT + 1;
 
+  const allowedOrigins = new Set(
+    config.CORS_ALLOWED_ORIGINS ?? [new URL(config.PUBLIC_BASE_URL).origin],
+  );
+  const corsHeaders = (origin: string | undefined): Record<string, string> =>
+    origin && allowedOrigins.has(origin)
+      ? { 'access-control-allow-origin': origin, vary: 'Origin' }
+      : { vary: 'Origin' };
+
+  app.addHook('onRequest', async (req, reply) => {
+    if (!req.url.startsWith('/api/')) return;
+    for (const [k, v] of Object.entries(corsHeaders(req.headers.origin))) reply.header(k, v);
+    if (req.method === 'OPTIONS') {
+      reply
+        .header('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS')
+        .header('access-control-allow-headers', 'authorization, content-type')
+        .header('access-control-max-age', '600')
+        .code(204)
+        .send();
+      return reply;
+    }
+  });
+
   app.addHook('onSend', async (_req, reply) => {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('cache-control', 'no-store');
@@ -81,10 +105,18 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   const bins = new BinService(store, config, clock);
   const queries = new RequestQueryService(store);
-  const capture = new CaptureService(store, config, createRequestIdFactory(), clock);
+  const bus = new EventBus();
+  const capture = new CaptureService(store, config, createRequestIdFactory(), clock, bus);
 
   app.get('/health', async () => ({ status: 'ok' }));
-  await app.register(binRoutes, { bins, queries, store });
+  await app.register(binRoutes, { bins, queries, store, bus });
+  await app.register(sseRoutes, {
+    bins,
+    bus,
+    clock,
+    heartbeatMs: config.SSE_HEARTBEAT_SECONDS * 1000,
+    corsHeaders,
+  });
   await app.register(captureRoutes, { config, bins, capture });
 
   return app;

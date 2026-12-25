@@ -6,6 +6,7 @@ import {
 } from '@requestbin/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import type { EventBus } from '../realtime/events';
 import type { RequestQueryService } from '../requests/request-query-service';
 import type { BinStore } from '../storage/types';
 import type { BinService } from './bin-service';
@@ -14,6 +15,7 @@ export interface BinRoutesOptions {
   bins: BinService;
   queries: RequestQueryService;
   store: BinStore;
+  bus: EventBus;
 }
 
 type BinParams = { Params: { binId: string } };
@@ -27,7 +29,7 @@ const detailQuerySchema = z.object({
 });
 
 export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
-  const { bins, queries, store } = opts;
+  const { bins, queries, store, bus } = opts;
   const authorize = (req: FastifyRequest<BinParams>) =>
     bins.authorize(req.params.binId, req.headers.authorization);
 
@@ -62,6 +64,7 @@ export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
   app.delete<BinParams>('/api/v1/bins/:binId', async (req, reply) => {
     const bin = await authorize(req);
     await bins.delete(bin.id);
+    bus.publish(bin.id, { type: 'deleted' });
     return reply.code(204).send();
   });
 
@@ -74,6 +77,7 @@ export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
   app.delete<BinParams>('/api/v1/bins/:binId/requests', async (req, reply) => {
     const bin = await authorize(req);
     await store.clearRequests(bin.id);
+    bus.publish(bin.id, { type: 'cleared' });
     return reply.code(204).send();
   });
 

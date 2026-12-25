@@ -19,6 +19,18 @@ const schema = z
     MAX_HEADER_BYTES: z.coerce.number().int().min(1024).default(16_384),
     MAX_HEADER_COUNT: z.coerce.number().int().min(1).default(100),
     TRUST_PROXY: bool,
+    CORS_ALLOWED_ORIGINS: z
+      .string()
+      .optional()
+      .transform((v) =>
+        v
+          ? v
+              .split(',')
+              .map((o) => o.trim())
+              .filter(Boolean)
+          : undefined,
+      ),
+    SSE_HEARTBEAT_SECONDS: z.coerce.number().int().min(1).default(20),
     DATABASE_URL: z.string().url().optional(),
     AUTO_MIGRATE: z
       .enum(['true', 'false'])

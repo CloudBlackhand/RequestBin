@@ -1,5 +1,7 @@
 import type { Config } from '../../config';
 import type { BinRecord, BinStore, CapturedRequestRecord } from '../storage/types';
+import type { EventBus } from '../realtime/events';
+import { toSummary } from '../requests/serializers';
 import { headersFromRaw, normalizeBody, parseQuery, pathFromUrl } from './normalize';
 
 export interface IncomingRequest {
@@ -16,6 +18,7 @@ export class CaptureService {
     private readonly config: Config,
     private readonly newRequestId: () => string,
     private readonly clock: () => Date,
+    private readonly bus?: EventBus,
   ) {}
 
   async capture(bin: BinRecord, incoming: IncomingRequest): Promise<CapturedRequestRecord> {
@@ -40,6 +43,7 @@ export class CaptureService {
       receivedAt: this.clock(),
     };
     await this.store.addRequest(record, this.config.MAX_REQUESTS_PER_BIN);
+    this.bus?.publish(bin.id, { type: 'request', request: toSummary(record) });
     return record;
   }
 }
