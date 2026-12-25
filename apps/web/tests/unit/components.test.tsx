@@ -1,0 +1,275 @@
+// @vitest-environment jsdom
+import type { CapturedRequestDetail, RequestSummary } from '@requestbin/shared';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BodyView } from '@/components/dashboard/body-view';
+import { RequestDetail } from '@/components/dashboard/request-detail';
+import { RequestList } from '@/components/dashboard/request-list';
+
+afterEach(cleanup);
+
+const HOSTILE =
+  '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script><b>bold</b>';
+
+const body = (raw: string, over: Partial<CapturedRequestDetail['body']> = {}) => ({
+  raw,
+  encoding: 'utf8' as const,
+  parsed: null,
+  isJson: false,
+  sizeBytes: raw.length,
+  ...over,
+});
+
+const detail = (over: Partial<CapturedRequestDetail> = {}): CapturedRequestDetail => ({
+  id: 'req_1',
+  binId: 'bin_x',
+  method: 'POST',
+  path: '/b/bin_x',
+  query: { source: ['local'], tag: ['a', 'b'] },
+  headers: {
+    authorization: ['[REDACTED]'],
+    'content-type': ['application/json'],
+    'x-debug-token': ['demo-token'],
+  },
+  headersRedacted: true,
+  contentType: 'application/json',
+  userAgent: 'curl/8.7.1',
+  body: body('{"a":1}', { parsed: { a: 1 }, isJson: true }),
+  receivedAt: '2026-12-24T18:00:00.000Z',
+  source: { ip: '203.0.113.10' },
+  ...over,
+});
+
+describe('captured content is rendered inertly', () => {
+  it('renders raw HTML bodies as text, not elements', () => {
+    const { container } = render(<BodyView body={body(HOSTILE)} contentType="text/html" />);
+    expect(container.querySelector('img, script, b')).toBeNull();
+    expect(container.textContent).toContain(HOSTILE);
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+  });
+
+  it('renders HTML inside JSON strings as text', () => {
+    const raw = JSON.stringify({ html: HOSTILE });
+    const { container } = render(
+      <BodyView
+        body={body(raw, { isJson: true, parsed: { html: HOSTILE } })}
+        contentType="application/json"
+      />,
+    );
+    expect(container.querySelector('img, script, b')).toBeNull();
+    expect(container.textContent).toContain('onerror');
+  });
+
+  it('renders HTML in headers, query values and paths as text', () => {
+    const { container } = render(
+      <RequestDetail
+        state={{
+          status: 'ready',
+          detail: detail({
+            path: `/b/bin_x/${HOSTILE}`,
+            query: { [HOSTILE]: [HOSTILE] },
+            headers: { 'x-evil': [HOSTILE] },
+            userAgent: HOSTILE,
+          }),
+        }}
+        reveal={false}
+        onToggleReveal={() => undefined}
+        onRetry={() => undefined}
+      />,
+    );
+    expect(container.querySelector('img, script, b')).toBeNull();
+    expect(container.textContent).toContain('onerror');
+  });
+});
+
+describe('BodyView', () => {
+  it('shows an empty state for empty bodies', () => {
+    render(<BodyView body={body('', { sizeBytes: 0 })} contentType={null} />);
+    expect(screen.getByText('This request has no body.')).toBeTruthy();
+  });
+
+  it('defaults to Pretty for JSON and lets you switch to the exact raw text', () => {
+    const raw = '{ "a" :   1 }';
+    render(
+      <BodyView
+        body={body(raw, { isJson: true, parsed: { a: 1 } })}
+        contentType="application/json"
+      />,
+    );
+    expect(screen.getByLabelText('Formatted JSON body').textContent).toBe('{\n  "a": 1\n}');
+    fireEvent.click(screen.getByRole('tab', { name: 'Raw' }));
+    expect(screen.getByLabelText('Raw body').textContent).toBe(raw);
+  });
+
+  it('offers a Form view for urlencoded bodies', () => {
+    render(
+      <BodyView body={body('a=1&b=two%20words')} contentType="application/x-www-form-urlencoded" />,
+    );
+    expect(screen.getByText('two words')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Form' })).toBeTruthy();
+  });
+
+  it('flags base64 bodies and offers only the raw view', () => {
+    render(
+      <BodyView
+        body={body('/+8AgA==', { encoding: 'base64' })}
+        contentType="application/octet-stream"
+      />,
+    );
+    expect(screen.getByText(/shown as base64/)).toBeTruthy();
+    expect(screen.queryByRole('tab', { name: 'Pretty' })).toBeNull();
+  });
+
+  it('truncates very large bodies until asked to show all', () => {
+    const raw = 'x'.repeat(250_000);
+    render(<BodyView body={body(raw)} contentType="text/plain" />);
+    expect(screen.getByLabelText('Raw body').textContent!.length).toBeLessThan(250_000);
+    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    expect(screen.getByLabelText('Raw body').textContent!.length).toBe(250_000);
+  });
+});
+
+describe('RequestDetail', () => {
+  it('masks sensitive headers and never renders their values', () => {
+    const { container } = render(
+      <RequestDetail
+        state={{ status: 'ready', detail: detail() }}
+        reveal={false}
+        onToggleReveal={() => undefined}
+        onRetry={() => undefined}
+      />,
+    );
+    expect(screen.getByText('authorization')).toBeTruthy();
+    expect(screen.getAllByText('hidden')).toHaveLength(1);
+    expect(container.textContent).not.toContain('Bearer');
+    expect(screen.getByRole('button', { name: /Reveal sensitive/ })).toBeTruthy();
+  });
+
+  it('offers to hide again and warns when sensitive values are revealed', () => {
+    const onToggle = vi.fn();
+    render(
+      <RequestDetail
+        state={{
+          status: 'ready',
+          detail: detail({ headers: { authorization: ['Bearer secret'] }, headersRedacted: false }),
+        }}
+        reveal
+        onToggleReveal={onToggle}
+        onRetry={() => undefined}
+      />,
+    );
+    expect(screen.getByText('Bearer secret')).toBeTruthy();
+    expect(screen.getByText(/Sensitive header values are visible/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Hide sensitive/ }));
+    expect(onToggle).toHaveBeenCalled();
+  });
+
+  it('preserves repeated query values and header order grouping', () => {
+    render(
+      <RequestDetail
+        state={{ status: 'ready', detail: detail() }}
+        reveal={false}
+        onToggleReveal={() => undefined}
+        onRetry={() => undefined}
+      />,
+    );
+    expect(screen.getByText('local')).toBeTruthy();
+    expect(screen.getByText('a')).toBeTruthy();
+    expect(screen.getByText('b')).toBeTruthy();
+  });
+
+  it('shows loading and retryable error states', () => {
+    const onRetry = vi.fn();
+    const { rerender } = render(
+      <RequestDetail
+        state={{ status: 'loading' }}
+        reveal={false}
+        onToggleReveal={() => undefined}
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.getByLabelText('Loading request')).toBeTruthy();
+    rerender(
+      <RequestDetail
+        state={{ status: 'error', message: 'Boom' }}
+        reveal={false}
+        onToggleReveal={() => undefined}
+        onRetry={onRetry}
+      />,
+    );
+    expect(screen.getByRole('alert').textContent).toContain('Boom');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalled();
+  });
+});
+
+describe('RequestList', () => {
+  const items: RequestSummary[] = [
+    {
+      id: 'req_3',
+      method: 'POST',
+      path: '/b/bin_x/hooks/stripe',
+      contentType: 'application/json',
+      sizeBytes: 42,
+      receivedAt: new Date().toISOString(),
+    },
+    {
+      id: 'req_2',
+      method: 'GET',
+      path: '/b/bin_x',
+      contentType: null,
+      sizeBytes: 0,
+      receivedAt: new Date().toISOString(),
+    },
+  ];
+  const props = {
+    loading: false,
+    selectedId: null,
+    onSelect: () => undefined,
+    paused: false,
+    onPausedChange: () => undefined,
+    pendingCount: 0,
+    search: '',
+    onSearchChange: () => undefined,
+    fresh: new Set<string>(),
+    hasMore: false,
+    loadingMore: false,
+    onLoadMore: () => undefined,
+  };
+
+  it('groups by day, strips the bin prefix from paths and reports selection', () => {
+    const onSelect = vi.fn();
+    render(<RequestList {...props} items={items} onSelect={onSelect} selectedId="req_2" />);
+    expect(screen.getByText('Today')).toBeTruthy();
+    expect(screen.getByText('/hooks/stripe')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /GET/ }).getAttribute('aria-current')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: /POST/ }));
+    expect(onSelect).toHaveBeenCalledWith('req_3');
+  });
+
+  it('filters with the search box and explains empty results', () => {
+    const { rerender } = render(<RequestList {...props} items={items} search="stripe" />);
+    expect(screen.queryByRole('button', { name: /GET/ })).toBeNull();
+    rerender(<RequestList {...props} items={items} search="nothing" />);
+    expect(screen.getByText(/No requests match/)).toBeTruthy();
+  });
+
+  it('shows the empty state, loading skeletons and the paused banner', () => {
+    const { rerender } = render(<RequestList {...props} items={[]} />);
+    expect(screen.getByText('No requests yet.')).toBeTruthy();
+    rerender(<RequestList {...props} items={[]} loading />);
+    expect(document.querySelector('[aria-busy="true"]')).toBeTruthy();
+    const onPausedChange = vi.fn();
+    rerender(
+      <RequestList
+        {...props}
+        items={items}
+        paused
+        pendingCount={3}
+        onPausedChange={onPausedChange}
+      />,
+    );
+    fireEvent.click(screen.getByText(/3 new requests while paused/));
+    expect(onPausedChange).toHaveBeenCalledWith(false);
+  });
+});

@@ -1,0 +1,263 @@
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
+
+const API = 'http://127.0.0.1:3101';
+
+async function createBinViaUi(page: Page, name?: string) {
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  if (name) await page.getByLabel('Name (optional)').fill(name);
+  await page.getByRole('button', { name: /create a bin/i }).click();
+  await page.waitForURL(/\/dashboard\/bin_/);
+  const id = new URL(page.url()).pathname.split('/').pop()!;
+  await expect(page.getByRole('status').filter({ hasText: 'Live' })).toBeVisible();
+  return { id, captureUrl: `${API}/b/${id}` };
+}
+
+async function send(
+  request: APIRequestContext,
+  url: string,
+  init: Parameters<APIRequestContext['fetch']>[1],
+) {
+  const res = await request.fetch(url, init);
+  expect(res.status()).toBe(200);
+}
+
+test('journey A/B: create a bin, send a webhook, inspect it live', async ({ page, request }) => {
+  const { id, captureUrl } = await createBinViaUi(page, 'Payment webhook test');
+
+  await expect(page.getByRole('heading', { name: 'Payment webhook test' })).toBeVisible();
+  await expect(page.getByText('Waiting for the first request')).toBeVisible();
+  await expect(page.getByLabel('Capture URL')).toHaveValue(captureUrl);
+  await expect(page).not.toHaveURL(/token/);
+
+  await send(request, `${captureUrl}?source=local&tag=a&tag=b`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-debug-token': 'demo-token',
+      authorization: 'Bearer sk_live_super_secret',
+      cookie: 'sid=abc123',
+    },
+    data: { event: 'payment.succeeded', id: 'evt_123', amount: 4990, currency: 'BRL' },
+  });
+
+  const row = page.getByRole('button', { name: /POST/ });
+  await expect(row).toBeVisible();
+  await expect(row).toContainText('application/json');
+  await row.click();
+
+  await expect(page.getByText('source', { exact: true })).toBeVisible();
+  await expect(page.getByText('local', { exact: true })).toBeVisible();
+  await expect(page.getByText('demo-token')).toBeVisible();
+
+  const json = page.getByLabel('Formatted JSON body');
+  await expect(json).toContainText('"event": "payment.succeeded"');
+  await expect(json).toContainText('"amount": 4990');
+  await page.getByRole('tab', { name: 'Raw' }).click();
+  await expect(page.getByLabel('Raw body')).toHaveText(
+    '{"event":"payment.succeeded","id":"evt_123","amount":4990,"currency":"BRL"}',
+  );
+
+  // sensitive headers are masked until explicitly revealed
+  await expect(page.locator('body')).not.toContainText('sk_live_super_secret');
+  await expect(page.getByText('hidden')).toHaveCount(2);
+  await page.getByRole('button', { name: 'Reveal sensitive' }).click();
+  await expect(page.getByText('Bearer sk_live_super_secret')).toBeVisible();
+  await expect(page.getByText('sid=abc123')).toBeVisible();
+  await page.getByRole('button', { name: 'Hide sensitive' }).click();
+  await expect(page.locator('body')).not.toContainText('sk_live_super_secret');
+
+  // a second request arrives without reloading and does not steal the selection
+  await send(request, captureUrl, { method: 'GET' });
+  await expect(page.getByRole('button', { name: /GET/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /POST/ })).toHaveAttribute('aria-current', 'true');
+
+  expect(id).toMatch(/^bin_/);
+});
+
+test('journey C: non-JSON body, form data and empty body', async ({ page, request }) => {
+  const { captureUrl } = await createBinViaUi(page);
+
+  await send(request, captureUrl, {
+    method: 'PUT',
+    headers: { 'content-type': 'text/plain' },
+    data: 'hello from a plain text webhook',
+  });
+  await page.getByRole('button', { name: /PUT/ }).click();
+  await expect(page.getByLabel('Raw body')).toHaveText('hello from a plain text webhook');
+  await expect(page.getByRole('tab', { name: 'Pretty' })).toHaveCount(0);
+
+  await send(request, captureUrl, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    data: 'a=1&b=two%20words',
+  });
+  await page.getByRole('button', { name: /x-www-form-urlencoded/ }).click();
+  await expect(page.getByText('two words')).toBeVisible();
+
+  await send(request, captureUrl, { method: 'DELETE' });
+  await page.getByRole('button', { name: /DELETE/ }).click();
+  await expect(page.getByText('This request has no body.')).toBeVisible();
+});
+
+test('captured HTML is rendered inertly', async ({ page, request }) => {
+  const { captureUrl } = await createBinViaUi(page);
+  const title = await page.title();
+  const payload =
+    '<img src=x onerror="document.title=\'pwned\'"><script>document.title="pwned"</script>';
+
+  await send(request, `${captureUrl}/<b>bold</b>?q=${encodeURIComponent(payload)}`, {
+    method: 'POST',
+    headers: { 'content-type': 'text/html', 'x-evil': payload },
+    data: payload,
+  });
+  await page.getByRole('button', { name: /POST/ }).click();
+  await expect(page.getByLabel('Raw body')).toHaveText(payload);
+
+  await expect(page.locator('main img, main script, main b')).toHaveCount(0);
+  expect(await page.title()).toBe(title);
+});
+
+test('search filters the list and pause buffers new requests', async ({ page, request }) => {
+  const { captureUrl } = await createBinViaUi(page);
+  await send(request, `${captureUrl}/alpha`, { method: 'POST' });
+  await send(request, `${captureUrl}/beta`, { method: 'PUT' });
+  await expect(page.getByRole('button', { name: /PUT/ })).toBeVisible();
+
+  await page.getByLabel('Filter requests').fill('alpha');
+  await expect(page.getByRole('button', { name: /POST/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /PUT/ })).toHaveCount(0);
+  await page.getByLabel('Filter requests').fill('zzz');
+  await expect(page.getByText(/No requests match/)).toBeVisible();
+  await page.getByRole('button', { name: 'Clear filter' }).click();
+
+  await page.getByRole('button', { name: 'Pause' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Paused' })).toBeVisible();
+  await send(request, `${captureUrl}/gamma`, { method: 'PATCH' });
+  await expect(page.getByText('1 new request while paused')).toBeVisible();
+  await expect(page.getByRole('button', { name: /PATCH/ })).toHaveCount(0);
+  await page.getByText('1 new request while paused').click();
+  await expect(page.getByRole('button', { name: /PATCH/ })).toBeVisible();
+});
+
+test('copy buttons put the URL and curl command on the clipboard', async ({ page }) => {
+  const { captureUrl } = await createBinViaUi(page);
+  await page.getByRole('button', { name: 'Copy URL' }).click();
+  await expect(page.getByRole('button', { name: /Copy URL|Copied/ })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(captureUrl);
+
+  await page.getByRole('button', { name: 'curl', exact: true }).click();
+  await page.locator('.rb-pop').getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain(`curl -X POST '${captureUrl}?source=local'`);
+});
+
+test('clear and delete, with confirmation', async ({ page, request }) => {
+  const { captureUrl } = await createBinViaUi(page);
+  await send(request, captureUrl, { method: 'POST', data: 'x' });
+  await expect(page.getByRole('button', { name: /POST/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: /POST/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Clear requests' }).click();
+  await expect(page.getByText('Waiting for the first request')).toBeVisible();
+
+  // the bin keeps working after clearing
+  await send(request, captureUrl, { method: 'GET' });
+  await expect(page.getByRole('button', { name: /GET/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete bin' }).click();
+  await page.waitForURL('/');
+  const res = await request.post(captureUrl);
+  expect(res.status()).toBe(404);
+});
+
+test('journey D: deleting from elsewhere shows the deleted state live and after reload', async ({
+  page,
+  request,
+}) => {
+  const { id } = await createBinViaUi(page);
+  const token = await page.evaluate((binId) => {
+    const bins = JSON.parse(localStorage.getItem('requestbin:bins') ?? '[]') as {
+      id: string;
+      token: string;
+    }[];
+    return bins.find((b) => b.id === binId)!.token;
+  }, id);
+
+  const del = await request.delete(`${API}/api/v1/bins/${id}`, {
+    headers: { authorization: `Bearer ${token}` },
+  });
+  expect(del.status()).toBe(204);
+  await expect(page.getByRole('heading', { name: 'This bin was deleted' })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'This bin was deleted' })).toBeVisible();
+});
+
+test('opening a dashboard without access shows a clear message', async ({ page }) => {
+  await page.goto('/dashboard/bin_doesnotexist');
+  await expect(page.getByRole('heading', { name: 'Access link required' })).toBeVisible();
+
+  await page.goto('/dashboard/bin_doesnotexist#token=mgt_wrongtoken');
+  await expect(page.getByRole('heading', { name: 'Access link required' })).toBeVisible();
+  await expect(page.getByText(/missing or no longer valid/)).toBeVisible();
+});
+
+test('the access link works in a fresh browser context and hides the token afterwards', async ({
+  page,
+  browser,
+}) => {
+  const { id } = await createBinViaUi(page, 'Shared bin');
+  await page.getByRole('button', { name: 'Access link' }).click();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  expect(link).toContain(`/dashboard/${id}#token=mgt_`);
+
+  const other = await browser.newContext();
+  const page2 = await other.newPage();
+  await page2.goto(link);
+  await expect(page2.getByRole('heading', { name: 'Shared bin' })).toBeVisible();
+  expect(page2.url()).not.toContain('token');
+  await other.close();
+});
+
+test('recent bins are listed on the home page', async ({ page }) => {
+  const { id } = await createBinViaUi(page, 'Listed bin');
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: /Listed bin/ })).toBeVisible();
+  await page.getByRole('link', { name: /Listed bin/ }).click();
+  await page.waitForURL(`**/dashboard/${id}`);
+  await expect(page.getByRole('heading', { name: 'Listed bin' })).toBeVisible();
+});
+
+test('mobile layout: list first, detail on selection, back to list', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 800 } });
+  const page = await context.newPage();
+  const { captureUrl } = await createBinViaUi(page);
+  const res = await context.request.post(captureUrl, { data: 'hi' });
+  expect(res.status()).toBe(200);
+
+  await expect(page.getByRole('button', { name: /POST/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Headers/ })).toBeHidden();
+  await page.getByRole('button', { name: /POST/ }).click();
+  await expect(page.getByRole('heading', { name: /^Headers/ })).toBeVisible();
+  await page.getByRole('button', { name: 'All requests' }).click();
+  await expect(page.getByRole('button', { name: /POST/ })).toBeVisible();
+  await context.close();
+});
+
+test('theme toggle persists across reloads', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+  const before = await page.locator('html').getAttribute('data-theme');
+  await page.getByRole('button', { name: /Switch to (dark|light) theme/ }).click();
+  const after = await page.locator('html').getAttribute('data-theme');
+  expect(after).not.toBe(before);
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', after!);
+});
