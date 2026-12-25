@@ -70,6 +70,39 @@ describe('bin lifecycle', () => {
     });
     expect(res.json<BinMetadata>()).toMatchObject({ id: bin.id, requestCount: 2 });
   });
+
+  it('accepts a JSON content type with an empty body (HTTP clients set it on DELETE and bodiless POST)', async () => {
+    const { bin, auth } = await createBin(ctx.app);
+    const jsonAuth = { ...auth, 'content-type': 'application/json' };
+    const created = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/bins',
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(created.statusCode).toBe(201);
+    const cleared = await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/bins/${bin.id}/requests`,
+      headers: jsonAuth,
+    });
+    expect(cleared.statusCode).toBe(204);
+    const deleted = await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/bins/${bin.id}`,
+      headers: jsonAuth,
+    });
+    expect(deleted.statusCode).toBe(204);
+  });
+
+  it('still rejects malformed JSON with 400', async () => {
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: '/api/v1/bins',
+      headers: { 'content-type': 'application/json' },
+      payload: '{nope',
+    });
+    expect([res.statusCode, res.json().error.code]).toEqual([400, 'INVALID_REQUEST']);
+  });
 });
 
 describe('authorization', () => {

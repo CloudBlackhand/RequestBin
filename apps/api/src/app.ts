@@ -54,6 +54,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     http: { maxHeaderSize: config.MAX_HEADER_BYTES },
   });
   app.server.maxHeadersCount = config.MAX_HEADER_COUNT + 1;
+  const parseJson = app.getDefaultJsonParser('error', 'error');
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) =>
+    body === '' ? done(null, undefined) : parseJson(req, body as string, done),
+  );
   if (options.onRoute)
     app.addHook('onRoute', (r) => options.onRoute!({ method: r.method, url: r.url }));
 
