@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="RequestBin logo">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#0d7c6e"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#g)"/>
+  <rect x="30" y="34" width="50" height="9" rx="4.5" fill="#fff"/>
+  <rect x="30" y="56" width="68" height="9" rx="4.5" fill="#fff" fill-opacity=".85"/>
+  <rect x="30" y="78" width="40" height="9" rx="4.5" fill="#fff" fill-opacity=".65"/>
+  <circle cx="93" cy="38.5" r="7" fill="#04201d"/>
+  <circle cx="93" cy="38.5" r="3" fill="#2dd4bf"/>
+</svg>

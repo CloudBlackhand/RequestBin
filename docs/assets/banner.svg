@@ -1,0 +1,141 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="t d">
+  <title id="t">RequestBin</title>
+  <desc id="d">RequestBin: inspect webhooks and HTTP requests live. A curl command is sent to a bin and appears in a live request list.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#06201e"/>
+      <stop offset=".55" stop-color="#0a1626"/>
+      <stop offset="1" stop-color="#0b1020"/>
+    </linearGradient>
+    <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2dd4bf"/>
+      <stop offset="1" stop-color="#0d7c6e"/>
+    </linearGradient>
+    <linearGradient id="tx" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#99f6e4"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".8" cy=".35" r=".6">
+      <stop offset="0" stop-color="#2dd4bf" stop-opacity=".28"/>
+      <stop offset="1" stop-color="#2dd4bf" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity=".035"/>
+    </pattern>
+    <clipPath id="card"><rect x="700" y="48" width="528" height="324" rx="16"/></clipPath>
+    <style>
+      .sans{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
+      .mono{white-space:pre;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+      .row{opacity:0;animation:slide 7s ease-out infinite}
+      @keyframes slide{0%,8%{opacity:0;transform:translateY(-14px)}16%,100%{opacity:1;transform:translateY(0)}}
+      .hl{animation:hl 7s ease-out infinite}
+      @keyframes hl{0%,8%{fill-opacity:0}16%{fill-opacity:.28}40%,100%{fill-opacity:.1}}
+      .pulse{animation:pulse 2s ease-in-out infinite}
+      @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+      @media (prefers-reduced-motion:reduce){.row,.hl,.pulse{animation:none;opacity:1}}
+    </style>
+  </defs>
+
+  <rect width="1280" height="420" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="420" rx="24" fill="url(#grid)"/>
+  <rect width="1280" height="420" rx="24" fill="url(#glow)"/>
+
+  <g transform="translate(64 62)">
+    <rect width="64" height="64" rx="16" fill="url(#lg)"/>
+    <rect x="15" y="17" width="25" height="5" rx="2.5" fill="#fff"/>
+    <rect x="15" y="28" width="34" height="5" rx="2.5" fill="#fff" fill-opacity=".85"/>
+    <rect x="15" y="39" width="20" height="5" rx="2.5" fill="#fff" fill-opacity=".65"/>
+    <circle cx="46.5" cy="19.5" r="3.5" fill="#04201d"/>
+    <circle cx="46.5" cy="19.5" r="1.5" fill="#2dd4bf"/>
+  </g>
+  <text x="148" y="107" class="sans" font-size="46" font-weight="700" fill="url(#tx)" letter-spacing="-1">RequestBin</text>
+
+  <text x="64" y="188" class="sans" font-size="34" font-weight="650" fill="#f1f5f9" letter-spacing="-.5">See exactly what your webhook sent.</text>
+  <text x="64" y="228" class="sans" font-size="19" fill="#94a3b8">A temporary endpoint, a live request list, nothing in the way.</text>
+  <text x="64" y="256" class="sans" font-size="19" fill="#94a3b8">Open source, self-hostable, safe by default.</text>
+
+  <g transform="translate(64 292)">
+    <rect width="560" height="52" rx="12" fill="#020617" fill-opacity=".7" stroke="#2dd4bf" stroke-opacity=".35"/>
+    <text x="20" y="32" class="mono" font-size="16" fill="#2dd4bf">$</text>
+    <text x="38" y="32" class="mono" font-size="16" fill="#e2e8f0">curl -X POST localhost:3001/b/<tspan fill="#99f6e4">bin_x7Qp…</tspan> -d '{"ok":true}'</text>
+  </g>
+
+  <g class="sans" font-size="14" font-weight="600">
+    <g transform="translate(64 366)">
+      <rect width="92" height="30" rx="15" fill="#ffffff" fill-opacity=".07"/>
+      <text x="46" y="20" text-anchor="middle" fill="#cbd5e1">Fastify</text>
+    </g>
+    <g transform="translate(166 366)">
+      <rect width="92" height="30" rx="15" fill="#ffffff" fill-opacity=".07"/>
+      <text x="46" y="20" text-anchor="middle" fill="#cbd5e1">Next.js</text>
+    </g>
+    <g transform="translate(268 366)">
+      <rect width="108" height="30" rx="15" fill="#ffffff" fill-opacity=".07"/>
+      <text x="54" y="20" text-anchor="middle" fill="#cbd5e1">PostgreSQL</text>
+    </g>
+    <g transform="translate(386 366)">
+      <rect width="72" height="30" rx="15" fill="#ffffff" fill-opacity=".07"/>
+      <text x="36" y="20" text-anchor="middle" fill="#cbd5e1">SSE</text>
+    </g>
+    <g transform="translate(468 366)">
+      <rect width="72" height="30" rx="15" fill="#ffffff" fill-opacity=".07"/>
+      <text x="36" y="20" text-anchor="middle" fill="#cbd5e1">MIT</text>
+    </g>
+  </g>
+
+  <rect x="700" y="48" width="528" height="324" rx="16" fill="#0b1220" stroke="#ffffff" stroke-opacity=".1"/>
+  <g clip-path="url(#card)" class="sans">
+    <rect x="700" y="48" width="528" height="44" fill="#ffffff" fill-opacity=".04"/>
+    <circle cx="724" cy="70" r="5.5" fill="#f87171" fill-opacity=".8"/>
+    <circle cx="744" cy="70" r="5.5" fill="#fbbf24" fill-opacity=".8"/>
+    <circle cx="764" cy="70" r="5.5" fill="#4ade80" fill-opacity=".8"/>
+    <text x="800" y="75" class="mono" font-size="13" fill="#94a3b8">localhost:3001/b/bin_x7Qp…</text>
+    <circle class="pulse" cx="1160" cy="70" r="4" fill="#2dd4bf"/>
+    <text x="1170" y="75" font-size="13" font-weight="600" fill="#2dd4bf">Live</text>
+
+    <rect x="700" y="92" width="528" height="280" fill="#0b1220"/>
+    <line x1="700" y1="92" x2="1228" y2="92" stroke="#ffffff" stroke-opacity=".08"/>
+
+    <g class="row" style="animation-delay:0s">
+      <rect class="hl" x="700" y="100" width="528" height="52" fill="#2dd4bf" fill-opacity=".1"/>
+      <rect x="700" y="100" width="3" height="52" fill="#2dd4bf"/>
+      <rect x="722" y="116" width="52" height="22" rx="6" fill="#14b8a6" fill-opacity=".18"/>
+      <text x="748" y="132" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#5eead4">POST</text>
+      <text x="790" y="123" class="mono" font-size="14" fill="#f1f5f9">/webhooks/stripe</text>
+      <text x="790" y="141" font-size="12" fill="#64748b">application/json · 287 B</text>
+      <text x="1206" y="123" text-anchor="end" class="mono" font-size="12" fill="#64748b">12:17:31</text>
+    </g>
+    <g>
+      <line x1="700" y1="152" x2="1228" y2="152" stroke="#ffffff" stroke-opacity=".06"/>
+      <rect x="722" y="168" width="52" height="22" rx="6" fill="#f59e0b" fill-opacity=".16"/>
+      <text x="748" y="184" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#fbbf24">PUT</text>
+      <text x="790" y="175" class="mono" font-size="14" fill="#f1f5f9">/legacy-erp/orders</text>
+      <text x="790" y="193" font-size="12" fill="#64748b">application/xml · 96 B</text>
+      <text x="1206" y="175" text-anchor="end" class="mono" font-size="12" fill="#64748b">12:16:58</text>
+    </g>
+    <g>
+      <line x1="700" y1="204" x2="1228" y2="204" stroke="#ffffff" stroke-opacity=".06"/>
+      <rect x="722" y="220" width="52" height="22" rx="6" fill="#38bdf8" fill-opacity=".15"/>
+      <text x="748" y="236" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#7dd3fc">GET</text>
+      <text x="790" y="227" class="mono" font-size="14" fill="#f1f5f9">/healthcheck?tag=blue&amp;tag=green</text>
+      <text x="790" y="245" font-size="12" fill="#64748b">no content type · 0 B</text>
+      <text x="1206" y="227" text-anchor="end" class="mono" font-size="12" fill="#64748b">12:15:40</text>
+    </g>
+    <g>
+      <line x1="700" y1="256" x2="1228" y2="256" stroke="#ffffff" stroke-opacity=".06"/>
+      <rect x="722" y="272" width="64" height="22" rx="6" fill="#f87171" fill-opacity=".15"/>
+      <text x="754" y="288" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#fca5a5">DELETE</text>
+      <text x="802" y="279" class="mono" font-size="14" fill="#f1f5f9">/sessions/old-token</text>
+      <text x="802" y="297" font-size="12" fill="#64748b">no content type · 0 B</text>
+      <text x="1206" y="279" text-anchor="end" class="mono" font-size="12" fill="#64748b">12:14:02</text>
+    </g>
+    <g>
+      <line x1="700" y1="308" x2="1228" y2="308" stroke="#ffffff" stroke-opacity=".06"/>
+      <rect x="722" y="324" width="52" height="22" rx="6" fill="#14b8a6" fill-opacity=".18"/>
+      <text x="748" y="340" text-anchor="middle" class="mono" font-size="12" font-weight="700" fill="#5eead4">POST</text>
+      <text x="790" y="331" class="mono" font-size="14" fill="#f1f5f9">/logs</text>
+      <text x="790" y="349" font-size="12" fill="#64748b">text/plain · 35 B</text>
+      <text x="1206" y="331" text-anchor="end" class="mono" font-size="12" fill="#64748b">12:12:47</text>
+    </g>
+  </g>
+</svg>

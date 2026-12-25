@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="340" viewBox="0 0 1200 340" role="img" aria-labelledby="t d">
+  <title id="t">How RequestBin works</title>
+  <desc id="d">Three steps: create a bin, send any HTTP request to its capture URL, inspect the request live in the dashboard.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08181f"/>
+      <stop offset="1" stop-color="#0b1020"/>
+    </linearGradient>
+    <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M1 1L9 5L1 9z" fill="#2dd4bf"/>
+    </marker>
+    <style>
+      .sans{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
+      .mono{white-space:pre;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+      .flow{stroke-dasharray:6 6;animation:dash 1.2s linear infinite}
+      @keyframes dash{to{stroke-dashoffset:-12}}
+      @media (prefers-reduced-motion:reduce){.flow{animation:none}}
+    </style>
+  </defs>
+  <rect width="1200" height="340" rx="20" fill="url(#bg)"/>
+
+  <g class="sans">
+    <g transform="translate(36 36)">
+      <rect width="320" height="268" rx="16" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".1"/>
+      <circle cx="36" cy="38" r="16" fill="#2dd4bf"/>
+      <text x="36" y="44" text-anchor="middle" font-size="17" font-weight="700" fill="#04201d">1</text>
+      <text x="64" y="44" font-size="20" font-weight="650" fill="#f1f5f9">Create a bin</text>
+      <text x="28" y="82" font-size="14" fill="#94a3b8">One click in the dashboard, or one call:</text>
+      <rect x="24" y="96" width="272" height="86" rx="10" fill="#020617" fill-opacity=".7"/>
+      <text x="38" y="120" class="mono" font-size="12.5" fill="#2dd4bf">POST /api/v1/bins</text>
+      <text x="38" y="142" class="mono" font-size="12.5" fill="#cbd5e1">{ "name": "Stripe test",</text>
+      <text x="38" y="160" class="mono" font-size="12.5" fill="#cbd5e1">  "ttlSeconds": 3600 }</text>
+      <text x="28" y="212" font-size="14" fill="#94a3b8">You get back:</text>
+      <text x="28" y="234" class="mono" font-size="12.5" fill="#99f6e4">captureUrl</text>
+      <text x="116" y="234" font-size="13" fill="#64748b">where senders post</text>
+      <text x="28" y="254" class="mono" font-size="12.5" fill="#fbbf24">managementToken</text>
+      <text x="164" y="254" font-size="13" fill="#64748b">shown once</text>
+    </g>
+
+    <g transform="translate(440 36)">
+      <rect width="320" height="268" rx="16" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".1"/>
+      <circle cx="36" cy="38" r="16" fill="#2dd4bf"/>
+      <text x="36" y="44" text-anchor="middle" font-size="17" font-weight="700" fill="#04201d">2</text>
+      <text x="64" y="44" font-size="20" font-weight="650" fill="#f1f5f9">Send anything</text>
+      <text x="28" y="82" font-size="14" fill="#94a3b8">Any method, path, headers, body:</text>
+      <rect x="24" y="96" width="272" height="86" rx="10" fill="#020617" fill-opacity=".7"/>
+      <text x="38" y="120" class="mono" font-size="12.5" fill="#cbd5e1"><tspan fill="#2dd4bf">curl</tspan> -X POST \</text>
+      <text x="38" y="140" class="mono" font-size="12.5" fill="#cbd5e1">  localhost:3001/b/<tspan fill="#99f6e4">bin_x7Qp…</tspan> \</text>
+      <text x="38" y="160" class="mono" font-size="12.5" fill="#cbd5e1">  -d '{"event":"paid"}'</text>
+      <text x="28" y="212" font-size="14" fill="#94a3b8">Stored byte-exact, then:</text>
+      <text x="28" y="236" class="mono" font-size="12.5" fill="#4ade80">200 {"status":"captured"}</text>
+      <text x="28" y="256" font-size="13" fill="#64748b">Never a false success if storage fails.</text>
+    </g>
+
+    <g transform="translate(844 36)">
+      <rect width="320" height="268" rx="16" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".1"/>
+      <circle cx="36" cy="38" r="16" fill="#2dd4bf"/>
+      <text x="36" y="44" text-anchor="middle" font-size="17" font-weight="700" fill="#04201d">3</text>
+      <text x="64" y="44" font-size="20" font-weight="650" fill="#f1f5f9">Inspect it live</text>
+      <text x="28" y="82" font-size="14" fill="#94a3b8">It shows up over Server-Sent Events:</text>
+      <rect x="24" y="96" width="272" height="86" rx="10" fill="#020617" fill-opacity=".7"/>
+      <rect x="36" y="108" width="40" height="18" rx="5" fill="#14b8a6" fill-opacity=".2"/>
+      <text x="56" y="121" text-anchor="middle" class="mono" font-size="11" font-weight="700" fill="#5eead4">POST</text>
+      <text x="86" y="121" class="mono" font-size="12.5" fill="#f1f5f9">/</text>
+      <text x="36" y="148" class="mono" font-size="12" fill="#94a3b8">query    headers    body</text>
+      <text x="36" y="168" class="mono" font-size="12" fill="#94a3b8">pretty   form       raw</text>
+      <text x="28" y="212" font-size="14" fill="#94a3b8">Filter, pause, copy as curl,</text>
+      <text x="28" y="234" font-size="14" fill="#94a3b8">clear or delete the bin.</text>
+      <text x="28" y="256" font-size="13" fill="#64748b">Content is shown as text, never run.</text>
+    </g>
+  </g>
+
+  <path class="flow" d="M360 170 H436" stroke="#2dd4bf" stroke-width="2.5" fill="none" marker-end="url(#ar)"/>
+  <path class="flow" d="M764 170 H840" stroke="#2dd4bf" stroke-width="2.5" fill="none" marker-end="url(#ar)"/>
+</svg>

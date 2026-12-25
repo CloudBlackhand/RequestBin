@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500" role="img" aria-labelledby="t d">
+  <title id="t">RequestBin architecture</title>
+  <desc id="d">A webhook sender calls the capture route, which passes through limits to the capture service. The capture service writes to the BinStore (PostgreSQL) and publishes an event on the in-process event bus, which feeds the SSE stream to the dashboard. The dashboard also calls the management API. A retention job purges expired bins.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08181f"/>
+      <stop offset="1" stop-color="#0b1020"/>
+    </linearGradient>
+    <marker id="ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M1 1L9 5L1 9z" fill="#2dd4bf"/>
+    </marker>
+    <marker id="arg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M1 1L9 5L1 9z" fill="#94a3b8"/>
+    </marker>
+    <style>
+      .sans{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif}
+      .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace}
+      .box{fill:#ffffff;fill-opacity:.05;stroke:#ffffff;stroke-opacity:.14}
+      .hot{fill:#2dd4bf;fill-opacity:.1;stroke:#2dd4bf;stroke-opacity:.5}
+      .ttl{font-size:16px;font-weight:650;fill:#f1f5f9}
+      .sub{font-size:12.5px;fill:#94a3b8}
+      .lbl{font-size:12px;fill:#64748b}
+      .flow{stroke-dasharray:6 6;animation:dash 1.2s linear infinite}
+      @keyframes dash{to{stroke-dashoffset:-12}}
+      @media (prefers-reduced-motion:reduce){.flow{animation:none}}
+    </style>
+  </defs>
+  <rect width="1200" height="500" rx="20" fill="url(#bg)"/>
+
+  <rect x="250" y="44" width="630" height="430" rx="18" fill="none" stroke="#2dd4bf" stroke-opacity=".35" stroke-dasharray="5 5"/>
+  <text x="270" y="68" class="sans mono" font-size="12.5" fill="#2dd4bf">apps/api · Fastify · one process</text>
+
+  <g class="sans">
+    <g transform="translate(40 90)">
+      <rect class="box" width="170" height="80" rx="12"/>
+      <text x="85" y="35" text-anchor="middle" class="ttl">Sender</text>
+      <text x="85" y="56" text-anchor="middle" class="sub">webhook · curl · app</text>
+    </g>
+    <g transform="translate(40 350)">
+      <rect class="hot" width="170" height="80" rx="12"/>
+      <text x="85" y="35" text-anchor="middle" class="ttl">Dashboard</text>
+      <text x="85" y="56" text-anchor="middle" class="sub">apps/web · Next.js</text>
+    </g>
+
+    <g transform="translate(270 90)">
+      <rect class="box" width="170" height="80" rx="12"/>
+      <text x="85" y="33" text-anchor="middle" class="ttl">Capture route</text>
+      <text x="85" y="55" text-anchor="middle" class="sub mono">ANY /b/:binId</text>
+    </g>
+    <g transform="translate(470 90)">
+      <rect class="box" width="170" height="80" rx="12"/>
+      <text x="85" y="33" text-anchor="middle" class="ttl">Limits</text>
+      <text x="85" y="55" text-anchor="middle" class="sub">rate · body · headers</text>
+    </g>
+    <g transform="translate(670 90)">
+      <rect class="hot" width="170" height="80" rx="12"/>
+      <text x="85" y="33" text-anchor="middle" class="ttl">Capture service</text>
+      <text x="85" y="55" text-anchor="middle" class="sub">normalize · persist</text>
+    </g>
+
+    <g transform="translate(470 220)">
+      <rect class="box" width="170" height="80" rx="12"/>
+      <text x="85" y="33" text-anchor="middle" class="ttl">Event bus</text>
+      <text x="85" y="55" text-anchor="middle" class="sub">in-process fan-out</text>
+    </g>
+    <g transform="translate(670 220)">
+      <rect class="hot" width="170" height="80" rx="12"/>
+      <text x="85" y="33" text-anchor="middle" class="ttl">BinStore</text>
+      <text x="85" y="55" text-anchor="middle" class="sub">one interface, two stores</text>
+    </g>
+
+    <g transform="translate(470 350)">
+      <rect class="box" width="170" height="80" rx="12"/>
+      <text x="85" y="33" text-anchor="middle" class="ttl">SSE stream</text>
+      <text x="85" y="55" text-anchor="middle" class="sub mono">/bins/:id/events</text>
+    </g>
+    <g transform="translate(670 350)">
+      <rect class="box" width="170" height="80" rx="12"/>
+      <text x="85" y="33" text-anchor="middle" class="ttl">Management API</text>
+      <text x="85" y="55" text-anchor="middle" class="sub mono">/api/v1 · bearer</text>
+    </g>
+
+    <g transform="translate(940 220)">
+      <rect class="box" width="220" height="80" rx="12"/>
+      <text x="110" y="33" text-anchor="middle" class="ttl">PostgreSQL</text>
+      <text x="110" y="55" text-anchor="middle" class="sub">Drizzle · auto-migrations</text>
+    </g>
+    <g transform="translate(940 350)">
+      <rect class="box" width="220" height="80" rx="12"/>
+      <text x="110" y="33" text-anchor="middle" class="ttl">Retention job</text>
+      <text x="110" y="55" text-anchor="middle" class="sub">purges expired bins</text>
+    </g>
+
+    <text x="926" y="248" text-anchor="end" class="lbl">or memory</text>
+    <text x="342" y="380" text-anchor="middle" class="lbl">live over SSE</text>
+    <text x="450" y="468" class="lbl">REST + token</text>
+  </g>
+
+  <g fill="none" stroke-width="2.2">
+    <path class="flow" d="M210 130 H266" stroke="#2dd4bf" marker-end="url(#ar)"/>
+    <path class="flow" d="M440 130 H466" stroke="#2dd4bf" marker-end="url(#ar)"/>
+    <path class="flow" d="M640 130 H666" stroke="#2dd4bf" marker-end="url(#ar)"/>
+    <path d="M755 170 V216" stroke="#2dd4bf" marker-end="url(#ar)"/>
+    <path d="M755 195 H555 V216" stroke="#2dd4bf" marker-end="url(#ar)"/>
+    <path d="M555 300 V346" stroke="#2dd4bf" marker-end="url(#ar)"/>
+    <path class="flow" d="M470 390 H214" stroke="#2dd4bf" marker-end="url(#ar)"/>
+    <path d="M755 350 V304" stroke="#94a3b8" marker-end="url(#arg)"/>
+    <path d="M755 430 V452 H125 V434" stroke="#94a3b8" marker-end="url(#arg)" transform="translate(0 0)"/>
+    <path d="M840 260 H936" stroke="#94a3b8" marker-end="url(#arg)"/>
+    <path d="M1050 350 V304" stroke="#94a3b8" marker-end="url(#arg)"/>
+  </g>
+</svg>
