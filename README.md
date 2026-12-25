@@ -82,7 +82,7 @@ RequestBin is that place, and it is small enough to read in an afternoon.
 ### Docker Compose
 
 ```bash
-git clone <repository-url> requestbin && cd requestbin
+git clone https://github.com/CloudBlackhand/RequestBin.git requestbin && cd requestbin
 docker compose up --build
 ```
 
