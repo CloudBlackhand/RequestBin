@@ -1,11 +1,30 @@
 import { buildApp } from './app';
 import { loadConfig } from './config';
+import { createDatabase, runMigrations } from './db/client';
+import { InMemoryStore } from './modules/storage/in-memory-store';
+import { PostgresStore } from './modules/storage/postgres-store';
+import { startRetentionCleanup } from './modules/storage/retention-cleanup';
 
 async function main() {
   const config = loadConfig();
-  const app = await buildApp({ config });
+  const database = config.DATABASE_URL ? createDatabase(config.DATABASE_URL) : null;
+  if (database && config.AUTO_MIGRATE) await runMigrations(database.db);
+
+  const store = database ? new PostgresStore(database.db) : new InMemoryStore();
+  const app = await buildApp({ config, store });
+  if (!database)
+    app.log.warn('DATABASE_URL not set: using in-memory storage, data is lost on restart');
+
+  const stopCleanup = startRetentionCleanup(
+    store,
+    config.CLEANUP_INTERVAL_SECONDS,
+    () => new Date(),
+    app.log,
+  );
   const shutdown = async () => {
+    stopCleanup();
     await app.close();
+    await database?.pool.end();
     process.exit(0);
   };
   process.on('SIGINT', shutdown);

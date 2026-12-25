@@ -90,3 +90,30 @@ describe('normalizeBody', () => {
     expect(Buffer.from(result.raw, 'base64')).toEqual(bytes);
   });
 });
+
+describe('hostile input', () => {
+  it('handles __proto__ and constructor as ordinary query keys', () => {
+    const q = parseQuery('/b/x?__proto__=a&__proto__=b&constructor=c');
+    expect(JSON.parse(JSON.stringify(q))).toEqual({
+      ['__proto__']: ['a', 'b'],
+      constructor: ['c'],
+    });
+    expect(({} as Record<string, unknown>).push).toBeUndefined();
+  });
+
+  it('replaces NUL characters in query values, which PostgreSQL cannot store', () => {
+    expect(parseQuery('/b/x?a=%00b&%00k=1')).toEqual({ a: ['\uFFFDb'], '\uFFFDk': ['1'] });
+  });
+
+  it('stores bodies containing NUL as base64', () => {
+    const result = normalizeBody(Buffer.from('a\u0000b'), 'text/plain');
+    expect(result.encoding).toBe('base64');
+    expect(Buffer.from(result.raw, 'base64').toString()).toBe('a\u0000b');
+  });
+
+  it('does not keep parsed JSON that contains NUL escapes', () => {
+    const text = String.raw`{"a":"\u0000"}`;
+    const result = normalizeBody(Buffer.from(text), 'application/json');
+    expect(result).toMatchObject({ raw: text, isJson: false, parsed: null });
+  });
+});

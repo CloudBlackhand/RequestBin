@@ -1,0 +1,139 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createRequestIdFactory } from '../../src/lib/security';
+import type { BinRecord, BinStore, CapturedRequestRecord } from '../../src/modules/storage/types';
+import { availableStoreKinds, createStore } from './stores';
+
+const T0 = new Date('2026-12-24T18:00:00.000Z');
+const newId = createRequestIdFactory();
+
+const bin = (id: string, overrides: Partial<BinRecord> = {}): BinRecord => ({
+  id,
+  name: null,
+  managementTokenHash: 'h'.repeat(64),
+  createdAt: T0,
+  expiresAt: new Date(T0.getTime() + 3600_000),
+  deletedAt: null,
+  ...overrides,
+});
+
+const request = (
+  binId: string,
+  overrides: Partial<CapturedRequestRecord> = {},
+): CapturedRequestRecord => ({
+  id: newId(),
+  binId,
+  method: 'POST',
+  path: `/b/${binId}`,
+  query: { a: ['1', '2'] },
+  headers: { 'content-type': ['application/json'], 'x-multi': ['a', 'b'] },
+  contentType: 'application/json',
+  bodyRaw: '{"k":"ação ✓"}',
+  bodyEncoding: 'utf8',
+  bodyParsedJson: { k: 'ação ✓' },
+  bodyIsJson: true,
+  bodySizeBytes: 16,
+  sourceIp: '203.0.113.10',
+  userAgent: 'curl/8.7.1',
+  receivedAt: T0,
+  ...overrides,
+});
+
+describe.each(availableStoreKinds())('BinStore contract (%s)', (kind) => {
+  let store: BinStore;
+  beforeEach(async () => {
+    store = await createStore(kind);
+    await store.createBin(bin('bin_a'));
+    await store.createBin(bin('bin_b'));
+  });
+
+  it('round-trips bins', async () => {
+    expect(await store.getBin('bin_a')).toEqual(bin('bin_a'));
+    expect(await store.getBin('missing')).toBeNull();
+  });
+
+  it('round-trips a captured request without losing data', async () => {
+    const r = request('bin_a');
+    await store.addRequest(r, 100);
+    expect(await store.getRequest('bin_a', r.id)).toEqual(r);
+    expect(await store.getRequest('bin_b', r.id)).toBeNull();
+  });
+
+  it('round-trips non-JSON, empty and null-valued bodies', async () => {
+    const text = request('bin_a', { bodyParsedJson: null, bodyIsJson: false, bodyRaw: 'plain' });
+    const jsonNull = request('bin_a', { bodyRaw: 'null', bodyParsedJson: null, bodyIsJson: true });
+    const scalar = request('bin_a', { bodyRaw: '"s"', bodyParsedJson: 's', bodyIsJson: true });
+    for (const r of [text, jsonNull, scalar]) await store.addRequest(r, 100);
+    for (const r of [text, jsonNull, scalar]) {
+      expect(await store.getRequest('bin_a', r.id)).toEqual(r);
+    }
+  });
+
+  it('preserves hostile-looking keys in query and headers', async () => {
+    const query = JSON.parse('{"__proto__":["x"],"constructor":["y"]}') as Record<string, string[]>;
+    const r = request('bin_a', { query });
+    await store.addRequest(r, 100);
+    const stored = await store.getRequest('bin_a', r.id);
+    expect(JSON.stringify(stored?.query)).toBe(JSON.stringify(query));
+  });
+
+  it('lists newest first with stable cursor pagination', async () => {
+    const all = Array.from({ length: 5 }, () => request('bin_a'));
+    for (const r of all) await store.addRequest(r, 100);
+    const expected = all.map((r) => r.id).reverse();
+
+    const p1 = await store.listRequests('bin_a', { limit: 2 });
+    expect(p1.items.map((r) => r.id)).toEqual(expected.slice(0, 2));
+    const p2 = await store.listRequests('bin_a', { limit: 2, beforeId: p1.nextAfterId! });
+    expect(p2.items.map((r) => r.id)).toEqual(expected.slice(2, 4));
+    const p3 = await store.listRequests('bin_a', { limit: 2, beforeId: p2.nextAfterId! });
+    expect(p3.items.map((r) => r.id)).toEqual(expected.slice(4));
+    expect(p3.nextAfterId).toBeNull();
+  });
+
+  it('returns no cursor when the page is exactly full', async () => {
+    for (let i = 0; i < 2; i++) await store.addRequest(request('bin_a'), 100);
+    expect((await store.listRequests('bin_a', { limit: 2 })).nextAfterId).toBeNull();
+  });
+
+  it('isolates bins and keeps only the newest N requests', async () => {
+    const mine = Array.from({ length: 5 }, () => request('bin_a'));
+    for (const r of mine) await store.addRequest(r, 3);
+    await store.addRequest(request('bin_b'), 3);
+    expect(await store.countRequests('bin_a')).toBe(3);
+    expect(await store.countRequests('bin_b')).toBe(1);
+    const kept = (await store.listRequests('bin_a', { limit: 10 })).items.map((r) => r.id);
+    expect(kept).toEqual(
+      mine
+        .slice(2)
+        .map((r) => r.id)
+        .reverse(),
+    );
+  });
+
+  it('clears one bin only and reports how many were removed', async () => {
+    await store.addRequest(request('bin_a'), 100);
+    await store.addRequest(request('bin_a'), 100);
+    await store.addRequest(request('bin_b'), 100);
+    expect(await store.clearRequests('bin_a')).toBe(2);
+    expect(await store.countRequests('bin_a')).toBe(0);
+    expect(await store.countRequests('bin_b')).toBe(1);
+  });
+
+  it('soft-deletes a bin, dropping its requests but keeping the record', async () => {
+    await store.addRequest(request('bin_a'), 100);
+    await store.markBinDeleted('bin_a', T0);
+    expect((await store.getBin('bin_a'))?.deletedAt).toEqual(T0);
+    expect(await store.countRequests('bin_a')).toBe(0);
+  });
+
+  it('deleteExpired removes expired and deleted bins with their requests', async () => {
+    await store.createBin(bin('bin_old', { expiresAt: new Date(T0.getTime() - 1000) }));
+    await store.addRequest(request('bin_old'), 100);
+    await store.markBinDeleted('bin_b', T0);
+    expect(await store.deleteExpired(T0)).toBe(2);
+    expect(await store.getBin('bin_old')).toBeNull();
+    expect(await store.getBin('bin_b')).toBeNull();
+    expect(await store.getBin('bin_a')).not.toBeNull();
+    expect(await store.countRequests('bin_old')).toBe(0);
+  });
+});

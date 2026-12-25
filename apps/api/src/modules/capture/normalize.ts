@@ -8,6 +8,13 @@ export interface NormalizedBody {
 
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
+// PostgreSQL text/jsonb cannot hold NUL characters, so they are never stored as text.
+const NUL = String.fromCharCode(0);
+const NUL_JSON_ESCAPE = String.raw`\u0000`;
+const REPLACEMENT_CHAR = String.fromCharCode(0xfffd);
+
+const stripNul = (value: string): string => value.replaceAll(NUL, REPLACEMENT_CHAR);
+
 export function headersFromRaw(rawHeaders: readonly string[]): Record<string, string[]> {
   const headers: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
   for (let i = 0; i + 1 < rawHeaders.length; i += 2) {
@@ -19,12 +26,12 @@ export function headersFromRaw(rawHeaders: readonly string[]): Record<string, st
 
 export function parseQuery(url: string): Record<string, string[]> {
   const index = url.indexOf('?');
-  const query: Record<string, string[]> = {};
-  if (index === -1) return query;
+  if (index === -1) return {};
+  const query: Record<string, string[]> = Object.create(null) as Record<string, string[]>;
   for (const [key, value] of new URLSearchParams(url.slice(index + 1))) {
-    (query[key] ??= []).push(value);
+    (query[stripNul(key)] ??= []).push(stripNul(value));
   }
-  return query;
+  return { ...query };
 }
 
 export function pathFromUrl(url: string): string {
@@ -34,6 +41,14 @@ export function pathFromUrl(url: string): string {
 
 const looksLikeJson = (contentType: string | null, text: string): boolean =>
   /json/i.test(contentType ?? '') || /^\s*[[{]/.test(text);
+
+const asBase64 = (body: Buffer): NormalizedBody => ({
+  raw: body.toString('base64'),
+  encoding: 'base64',
+  parsed: null,
+  isJson: false,
+  sizeBytes: body.length,
+});
 
 export function normalizeBody(
   body: Buffer | undefined,
@@ -46,23 +61,14 @@ export function normalizeBody(
   try {
     text = utf8.decode(body);
   } catch {
-    return {
-      raw: body.toString('base64'),
-      encoding: 'base64',
-      parsed: null,
-      isJson: false,
-      sizeBytes: body.length,
-    };
+    return asBase64(body);
   }
+  if (text.includes(NUL)) return asBase64(body);
   if (looksLikeJson(contentType, text)) {
     try {
-      return {
-        raw: text,
-        encoding: 'utf8',
-        parsed: JSON.parse(text) as unknown,
-        isJson: true,
-        sizeBytes: body.length,
-      };
+      const parsed = JSON.parse(text) as unknown;
+      if (JSON.stringify(parsed).includes(NUL_JSON_ESCAPE)) throw new Error('NUL in JSON');
+      return { raw: text, encoding: 'utf8', parsed, isJson: true, sizeBytes: body.length };
     } catch {
       /* malformed JSON is kept as plain text */
     }

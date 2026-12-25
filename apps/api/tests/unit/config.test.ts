@@ -25,3 +25,16 @@ describe('loadConfig', () => {
     ).toThrow(/DEFAULT_BIN_TTL_SECONDS/);
   });
 });
+
+describe('database configuration', () => {
+  it('is optional outside production', () => {
+    expect(loadConfig({}).DATABASE_URL).toBeUndefined();
+  });
+
+  it('is required in production', () => {
+    expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL/);
+    expect(
+      loadConfig({ NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@db:5432/rb' }),
+    ).toMatchObject({ AUTO_MIGRATE: true, CLEANUP_INTERVAL_SECONDS: 300 });
+  });
+});

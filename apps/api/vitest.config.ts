@@ -1,3 +1,35 @@
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({ test: { include: ['tests/**/*.test.ts'] } });
+const integration = ['tests/integration/**/*.test.ts'];
+const storeContract = 'tests/integration/store-contract.test.ts';
+
+const storeProject = (name: string) => ({
+  extends: true as const,
+  test: {
+    name,
+    include: integration,
+    exclude: [storeContract],
+    env: { TEST_STORE: name },
+    testTimeout: 30_000,
+    hookTimeout: 60_000,
+  },
+});
+
+export default defineConfig({
+  test: {
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'memory',
+          include: ['tests/unit/**/*.test.ts', ...integration],
+          env: { TEST_STORE: 'memory' },
+          testTimeout: 30_000,
+          hookTimeout: 60_000,
+        },
+      },
+      storeProject('pglite'),
+      ...(process.env.TEST_DATABASE_URL ? [storeProject('pg')] : []),
+    ],
+  },
+});

@@ -1,0 +1,132 @@
+import { and, count, desc, eq, isNotNull, lt, lte, notInArray, or } from 'drizzle-orm';
+import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
+import type * as schema from '../../db/schema';
+import { bins, capturedRequests } from '../../db/schema';
+import type { BinRecord, BinStore, CapturedRequestRecord, RequestPage } from './types';
+
+export type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+type RequestRow = typeof capturedRequests.$inferSelect;
+
+const toRecord = (r: RequestRow): CapturedRequestRecord => ({
+  id: r.id,
+  binId: r.binId,
+  method: r.method,
+  path: r.path,
+  query: r.queryJson,
+  headers: r.headersJson,
+  contentType: r.contentType,
+  bodyRaw: r.bodyRaw,
+  bodyEncoding: r.bodyEncoding,
+  bodyParsedJson: r.bodyParsedJson,
+  bodyIsJson: r.bodyIsJson,
+  bodySizeBytes: r.bodySizeBytes,
+  sourceIp: r.sourceIp,
+  userAgent: r.userAgent,
+  receivedAt: r.receivedAt,
+});
+
+export class PostgresStore implements BinStore {
+  constructor(private readonly db: Database) {}
+
+  async createBin(bin: BinRecord) {
+    await this.db.insert(bins).values(bin);
+  }
+
+  async getBin(id: string) {
+    const [row] = await this.db.select().from(bins).where(eq(bins.id, id)).limit(1);
+    return row ?? null;
+  }
+
+  async markBinDeleted(id: string, at: Date) {
+    await this.db.transaction(async (tx) => {
+      await tx.update(bins).set({ deletedAt: at }).where(eq(bins.id, id));
+      await tx.delete(capturedRequests).where(eq(capturedRequests.binId, id));
+    });
+  }
+
+  async addRequest(request: CapturedRequestRecord, maxPerBin: number) {
+    await this.db.transaction(async (tx) => {
+      await tx.insert(capturedRequests).values({
+        id: request.id,
+        binId: request.binId,
+        method: request.method,
+        path: request.path,
+        queryJson: request.query,
+        headersJson: request.headers,
+        contentType: request.contentType,
+        bodyRaw: request.bodyRaw,
+        bodyEncoding: request.bodyEncoding,
+        bodyParsedJson: request.bodyParsedJson,
+        bodyIsJson: request.bodyIsJson,
+        bodySizeBytes: request.bodySizeBytes,
+        sourceIp: request.sourceIp,
+        userAgent: request.userAgent,
+        receivedAt: request.receivedAt,
+      });
+      const keep = tx
+        .select({ id: capturedRequests.id })
+        .from(capturedRequests)
+        .where(eq(capturedRequests.binId, request.binId))
+        .orderBy(desc(capturedRequests.id))
+        .limit(maxPerBin);
+      await tx
+        .delete(capturedRequests)
+        .where(
+          and(eq(capturedRequests.binId, request.binId), notInArray(capturedRequests.id, keep)),
+        );
+    });
+  }
+
+  async listRequests(
+    binId: string,
+    { limit, beforeId }: { limit: number; beforeId?: string },
+  ): Promise<RequestPage> {
+    const rows = await this.db
+      .select()
+      .from(capturedRequests)
+      .where(
+        beforeId
+          ? and(eq(capturedRequests.binId, binId), lt(capturedRequests.id, beforeId))
+          : eq(capturedRequests.binId, binId),
+      )
+      .orderBy(desc(capturedRequests.id))
+      .limit(limit + 1);
+    const items = rows.slice(0, limit).map(toRecord);
+    const last = items[items.length - 1];
+    return { items, nextAfterId: rows.length > limit && last ? last.id : null };
+  }
+
+  async getRequest(binId: string, requestId: string) {
+    const [row] = await this.db
+      .select()
+      .from(capturedRequests)
+      .where(and(eq(capturedRequests.binId, binId), eq(capturedRequests.id, requestId)))
+      .limit(1);
+    return row ? toRecord(row) : null;
+  }
+
+  async countRequests(binId: string) {
+    const [row] = await this.db
+      .select({ n: count() })
+      .from(capturedRequests)
+      .where(eq(capturedRequests.binId, binId));
+    return row?.n ?? 0;
+  }
+
+  async clearRequests(binId: string) {
+    const removed = await this.db
+      .delete(capturedRequests)
+      .where(eq(capturedRequests.binId, binId))
+      .returning({ id: capturedRequests.id });
+    return removed.length;
+  }
+
+  async deleteExpired(now: Date) {
+    const removed = await this.db
+      .delete(bins)
+      .where(or(lte(bins.expiresAt, now), isNotNull(bins.deletedAt)))
+      .returning({ id: bins.id });
+    return removed.length;
+  }
+}

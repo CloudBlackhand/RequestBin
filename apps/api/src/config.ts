@@ -19,6 +19,16 @@ const schema = z
     MAX_HEADER_BYTES: z.coerce.number().int().min(1024).default(16_384),
     MAX_HEADER_COUNT: z.coerce.number().int().min(1).default(100),
     TRUST_PROXY: bool,
+    DATABASE_URL: z.string().url().optional(),
+    AUTO_MIGRATE: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    CLEANUP_INTERVAL_SECONDS: z.coerce.number().int().min(1).default(300),
+  })
+  .refine((c) => c.NODE_ENV !== 'production' || c.DATABASE_URL, {
+    message: 'DATABASE_URL is required in production',
+    path: ['DATABASE_URL'],
   })
   .refine((c) => c.DEFAULT_BIN_TTL_SECONDS <= c.MAX_BIN_TTL_SECONDS, {
     message: 'DEFAULT_BIN_TTL_SECONDS must not exceed MAX_BIN_TTL_SECONDS',

@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { buildApp } from '../../src/app';
 import { loadConfig, type Config } from '../../src/config';
-import { InMemoryStore } from '../../src/modules/storage/in-memory-store';
+import type { BinStore } from '../../src/modules/storage/types';
+import { createStore, currentStoreKind } from './stores';
 import type { CreateBinResponse } from '@requestbin/shared';
 
 export function testConfig(overrides: Record<string, string> = {}): Config {
@@ -15,13 +16,13 @@ export function testConfig(overrides: Record<string, string> = {}): Config {
 
 export interface TestContext {
   app: FastifyInstance;
-  store: InMemoryStore;
+  store: BinStore;
   clock: { now: Date };
 }
 
 export async function createTestApp(overrides: Record<string, string> = {}): Promise<TestContext> {
   const clock = { now: new Date('2026-12-24T18:00:00.000Z') };
-  const store = new InMemoryStore();
+  const store = await createStore(currentStoreKind());
   const app = await buildApp({ config: testConfig(overrides), store, clock: () => clock.now });
   return { app, store, clock };
 }
