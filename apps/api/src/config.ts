@@ -15,6 +15,7 @@ const schema = z
     DEFAULT_BIN_TTL_SECONDS: z.coerce.number().int().min(60).default(86_400),
     MAX_BIN_TTL_SECONDS: z.coerce.number().int().min(60).default(604_800),
     MAX_REQUESTS_PER_BIN: z.coerce.number().int().min(1).default(100),
+    MAX_BIN_BYTES: z.coerce.number().int().min(1).default(10_485_760),
     MAX_REQUEST_BODY_BYTES: z.coerce.number().int().min(1).default(1_048_576),
     MAX_HEADER_BYTES: z.coerce.number().int().min(1024).default(16_384),
     MAX_HEADER_COUNT: z.coerce.number().int().min(1).default(100),
@@ -30,6 +31,15 @@ const schema = z
               .filter(Boolean)
           : undefined,
       ),
+    RATE_LIMIT_ENABLED: z
+      .enum(['true', 'false'])
+      .default('true')
+      .transform((v) => v === 'true'),
+    RATE_LIMIT_WINDOW_SECONDS: z.coerce.number().int().min(1).default(60),
+    RATE_LIMIT_MAX_REQUESTS: z.coerce.number().int().min(1).default(60),
+    RATE_LIMIT_IP_MAX_REQUESTS: z.coerce.number().int().min(1).default(300),
+    RATE_LIMIT_BIN_CREATE_MAX: z.coerce.number().int().min(1).default(20),
+    RATE_LIMIT_MANAGEMENT_MAX: z.coerce.number().int().min(1).default(600),
     SSE_HEARTBEAT_SECONDS: z.coerce.number().int().min(1).default(20),
     DATABASE_URL: z.string().url().optional(),
     AUTO_MIGRATE: z
@@ -37,6 +47,10 @@ const schema = z
       .default('true')
       .transform((v) => v === 'true'),
     CLEANUP_INTERVAL_SECONDS: z.coerce.number().int().min(1).default(300),
+  })
+  .refine((c) => c.MAX_BIN_BYTES >= c.MAX_REQUEST_BODY_BYTES, {
+    message: 'MAX_BIN_BYTES must not be smaller than MAX_REQUEST_BODY_BYTES',
+    path: ['MAX_BIN_BYTES'],
   })
   .refine((c) => c.NODE_ENV !== 'production' || c.DATABASE_URL, {
     message: 'DATABASE_URL is required in production',

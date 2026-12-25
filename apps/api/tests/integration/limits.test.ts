@@ -46,3 +46,19 @@ describe('limits', () => {
     expect(res.headers['cache-control']).toBe('no-store');
   });
 });
+
+describe('retained bytes cap', () => {
+  it('drops the oldest requests when a bin exceeds MAX_BIN_BYTES', async () => {
+    ctx = await createTestApp({ MAX_REQUEST_BODY_BYTES: '100', MAX_BIN_BYTES: '250' });
+    const { bin } = await createBin(ctx.app);
+    for (let i = 0; i < 4; i++) {
+      const res = await ctx.app.inject({
+        method: 'POST',
+        url: `/b/${bin.id}`,
+        payload: 'x'.repeat(100),
+      });
+      expect(res.statusCode).toBe(200);
+    }
+    expect(await ctx.store.countRequests(bin.id)).toBe(2);
+  });
+});

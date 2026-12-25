@@ -34,7 +34,7 @@ export default defineConfig({
       },
     },
     {
-      command: `pnpm exec next dev -p ${WEB_PORT}`,
+      command: `pnpm exec next ${process.env.E2E_PROD ? 'start' : 'dev'} -p ${WEB_PORT}`,
       url: WEB_URL,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,

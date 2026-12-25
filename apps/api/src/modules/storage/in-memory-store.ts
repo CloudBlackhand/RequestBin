@@ -1,4 +1,10 @@
-import type { BinRecord, BinStore, CapturedRequestRecord, RequestPage } from './types';
+import type {
+  BinRecord,
+  BinStore,
+  CapturedRequestRecord,
+  RequestPage,
+  RetentionLimits,
+} from './types';
 
 export class InMemoryStore implements BinStore {
   private bins = new Map<string, BinRecord>();
@@ -20,11 +26,13 @@ export class InMemoryStore implements BinStore {
     this.requests.set(id, []);
   }
 
-  async addRequest(request: CapturedRequestRecord, maxPerBin: number) {
+  async addRequest(request: CapturedRequestRecord, { maxRequests, maxBytes }: RetentionLimits) {
     const list = this.requests.get(request.binId);
     if (!list) return;
     list.push(request);
-    if (list.length > maxPerBin) list.splice(0, list.length - maxPerBin);
+    if (list.length > maxRequests) list.splice(0, list.length - maxRequests);
+    let total = list.reduce((sum, r) => sum + r.bodySizeBytes, 0);
+    while (list.length > 1 && total > maxBytes) total -= list.shift()!.bodySizeBytes;
   }
 
   async listRequests(

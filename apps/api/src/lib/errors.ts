@@ -3,6 +3,7 @@ export class AppError extends Error {
     readonly statusCode: number,
     readonly code: string,
     message: string,
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
@@ -21,5 +22,12 @@ export const errors = {
     new AppError(413, 'PAYLOAD_TOO_LARGE', 'The request body exceeds the configured size limit.'),
   headersTooLarge: () =>
     new AppError(431, 'HEADERS_TOO_LARGE', 'The request headers exceed the configured limit.'),
+  rateLimited: (retryAfterSeconds: number) =>
+    new AppError(
+      429,
+      'RATE_LIMITED',
+      'Too many requests. Slow down and retry later.',
+      retryAfterSeconds,
+    ),
   internal: () => new AppError(500, 'INTERNAL_ERROR', 'An unexpected error occurred.'),
 };

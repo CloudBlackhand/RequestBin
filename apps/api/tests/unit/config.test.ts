@@ -38,3 +38,20 @@ describe('database configuration', () => {
     ).toMatchObject({ AUTO_MIGRATE: true, CLEANUP_INTERVAL_SECONDS: 300 });
   });
 });
+
+describe('limits configuration', () => {
+  it('rejects a per-bin byte cap smaller than the maximum body', () => {
+    expect(() => loadConfig({ MAX_BIN_BYTES: '100', MAX_REQUEST_BODY_BYTES: '1000' })).toThrow(
+      /MAX_BIN_BYTES/,
+    );
+  });
+
+  it('has safe rate-limit defaults', () => {
+    expect(loadConfig({})).toMatchObject({
+      RATE_LIMIT_ENABLED: true,
+      RATE_LIMIT_WINDOW_SECONDS: 60,
+      RATE_LIMIT_MAX_REQUESTS: 60,
+      MAX_BIN_BYTES: 10_485_760,
+    });
+  });
+});

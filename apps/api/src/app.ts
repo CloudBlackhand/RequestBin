@@ -6,6 +6,7 @@ import Fastify, {
 import { ZodError } from 'zod';
 import type { Config } from './config';
 import { AppError, errors } from './lib/errors';
+import { RateLimiter } from './lib/rate-limiter';
 import { createRequestIdFactory } from './lib/security';
 import { binRoutes } from './modules/bins/bin-routes';
 import { BinService, type Clock } from './modules/bins/bin-service';
@@ -24,6 +25,10 @@ export interface BuildAppOptions {
   store?: BinStore;
   clock?: Clock;
   logger?: FastifyServerOptions['logger'];
+  /** Send structured logs to a stream instead of stdout (used by tests). */
+  logStream?: NodeJS.WritableStream;
+  /** Observes every registered route (used to keep the OpenAPI document honest). */
+  onRoute?: (route: { method: string | string[]; url: string }) => void;
 }
 
 function errorBody(code: string, message: string) {
@@ -37,7 +42,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   const app = Fastify({
     logger: options.logger ?? {
-      level: config.NODE_ENV === 'test' ? 'silent' : 'info',
+      level: config.NODE_ENV === 'test' && !options.logStream ? 'silent' : 'info',
+      ...(options.logStream && { stream: options.logStream }),
       serializers: {
         req: (req) => ({ method: req.method, route: req.routeOptions?.url }),
       },
@@ -48,6 +54,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     http: { maxHeaderSize: config.MAX_HEADER_BYTES },
   });
   app.server.maxHeadersCount = config.MAX_HEADER_COUNT + 1;
+  if (options.onRoute)
+    app.addHook('onRoute', (r) => options.onRoute!({ method: r.method, url: r.url }));
 
   const allowedOrigins = new Set(
     config.CORS_ALLOWED_ORIGINS ?? [new URL(config.PUBLIC_BASE_URL).origin],
@@ -71,6 +79,31 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     }
   });
 
+  if (config.RATE_LIMIT_ENABLED) {
+    const windowMs = config.RATE_LIMIT_WINDOW_SECONDS * 1000;
+    const nowMs = () => clock().getTime();
+    const perBin = new RateLimiter(config.RATE_LIMIT_MAX_REQUESTS, windowMs, nowMs);
+    const captureIp = new RateLimiter(config.RATE_LIMIT_IP_MAX_REQUESTS, windowMs, nowMs);
+    const createBin = new RateLimiter(config.RATE_LIMIT_BIN_CREATE_MAX, windowMs, nowMs);
+    const management = new RateLimiter(config.RATE_LIMIT_MANAGEMENT_MAX, windowMs, nowMs);
+    const enforce = (limiter: RateLimiter, key: string) => {
+      const decision = limiter.hit(key);
+      if (!decision.allowed) throw errors.rateLimited(decision.retryAfterSeconds);
+    };
+
+    app.addHook('onRequest', async (req) => {
+      const path = req.url.split('?')[0] ?? '';
+      if (path === '/health') return;
+      if (path.startsWith('/b/')) {
+        enforce(captureIp, req.ip);
+        enforce(perBin, path.split('/')[2] ?? '');
+      } else if (path.startsWith('/api/')) {
+        enforce(management, req.ip);
+        if (req.method === 'POST' && path === '/api/v1/bins') enforce(createBin, req.ip);
+      }
+    });
+  }
+
   app.addHook('onSend', async (_req, reply) => {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('cache-control', 'no-store');
@@ -78,6 +111,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
 
   app.setErrorHandler((err: FastifyError | AppError | ZodError, req, reply) => {
     if (err instanceof AppError) {
+      if (err.retryAfterSeconds) reply.header('retry-after', String(err.retryAfterSeconds));
       return reply.code(err.statusCode).send(errorBody(err.code, err.message));
     }
     if (err instanceof ZodError) {

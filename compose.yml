@@ -1,0 +1,58 @@
+# Quick start:  docker compose up --build
+# Dashboard: http://localhost:3000   API and capture URLs: http://localhost:3001
+name: requestbin
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: requestbin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-requestbin}
+      POSTGRES_DB: requestbin
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U requestbin -d requestbin']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+      target: api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://requestbin:${POSTGRES_PASSWORD:-requestbin}@db:5432/requestbin
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      API_BASE_URL: ${API_BASE_URL:-http://localhost:3001}
+      DEFAULT_BIN_TTL_SECONDS: ${DEFAULT_BIN_TTL_SECONDS:-86400}
+      MAX_REQUEST_BODY_BYTES: ${MAX_REQUEST_BODY_BYTES:-1048576}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+    ports:
+      - '${API_PORT:-3001}:3001'
+
+  web:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+      target: web
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${API_BASE_URL:-http://localhost:3001}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '${WEB_PORT:-3000}:3000'
+
+volumes:
+  db-data:

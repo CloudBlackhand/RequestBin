@@ -42,7 +42,10 @@ export class CaptureService {
       userAgent: headers['user-agent']?.[0] ?? null,
       receivedAt: this.clock(),
     };
-    await this.store.addRequest(record, this.config.MAX_REQUESTS_PER_BIN);
+    await this.store.addRequest(record, {
+      maxRequests: this.config.MAX_REQUESTS_PER_BIN,
+      maxBytes: this.config.MAX_BIN_BYTES,
+    });
     this.bus?.publish(bin.id, { type: 'request', request: toSummary(record) });
     return record;
   }

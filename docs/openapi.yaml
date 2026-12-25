@@ -1,0 +1,425 @@
+openapi: 3.0.3
+info:
+  title: RequestBin API
+  version: 0.1.0
+  description: |
+    Create temporary HTTP endpoints ("bins"), capture whatever is sent to them, and inspect the captured requests.
+
+    There are two kinds of access:
+
+    * **Capture** (`/b/{binId}`) is public. Anyone who knows the unguessable bin id can send requests to it. It exposes no read or management operations.
+    * **Management** (`/api/v1/...`) requires the bin's management token as `Authorization: Bearer <token>`. The token is returned once, when the bin is created, and stored only as a hash.
+
+    Unknown bins and wrong tokens are indistinguishable on management routes (both `401`).
+    Every error uses the shape `{ "error": { "code": "...", "message": "..." } }`.
+    Rate limits answer `429` with a `Retry-After` header.
+servers:
+  - url: http://localhost:3001
+    description: Local development
+tags:
+  - name: Bins
+  - name: Requests
+  - name: Realtime
+  - name: Capture
+  - name: Operations
+paths:
+  /health:
+    get:
+      tags: [Operations]
+      summary: Health check
+      operationId: getHealth
+      responses:
+        '200':
+          description: The service is up.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [ok] }
+  /api/v1/bins:
+    post:
+      tags: [Bins]
+      summary: Create a bin
+      operationId: createBin
+      description: The body is optional. An empty body creates an unnamed bin with the default TTL.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBinInput'
+      responses:
+        '201':
+          description: The bin was created. The management token is only shown here.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateBinResponse'
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/bins/{binId}:
+    parameters:
+      - $ref: '#/components/parameters/BinId'
+    get:
+      tags: [Bins]
+      summary: Get bin metadata
+      operationId: getBin
+      security: [{ managementToken: [] }]
+      responses:
+        '200':
+          description: Bin metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BinMetadata'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Bins]
+      summary: Delete a bin and everything captured in it
+      operationId: deleteBin
+      security: [{ managementToken: [] }]
+      responses:
+        '204': { description: The bin was deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/bins/{binId}/requests:
+    parameters:
+      - $ref: '#/components/parameters/BinId'
+    get:
+      tags: [Requests]
+      summary: List captured requests, newest first
+      operationId: listRequests
+      security: [{ managementToken: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: cursor
+          in: query
+          description: Opaque cursor from a previous `nextCursor`.
+          schema: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: A page of request summaries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RequestListResponse'
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Requests]
+      summary: Clear the request history (the bin keeps working)
+      operationId: clearRequests
+      security: [{ managementToken: [] }]
+      responses:
+        '204': { description: History cleared. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/bins/{binId}/requests/{requestId}:
+    parameters:
+      - $ref: '#/components/parameters/BinId'
+      - name: requestId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Requests]
+      summary: Get one captured request
+      operationId: getRequest
+      security: [{ managementToken: [] }]
+      parameters:
+        - name: redact
+          in: query
+          description: |
+            Sensitive headers (`authorization`, `cookie`, API keys, ...) are masked by default.
+            Pass `false` to receive their original values.
+          schema: { type: string, enum: ['true', 'false'], default: 'true' }
+      responses:
+        '200':
+          description: The captured request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapturedRequestDetail'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404':
+          description: No such request in this bin.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/bins/{binId}/events:
+    parameters:
+      - $ref: '#/components/parameters/BinId'
+    get:
+      tags: [Realtime]
+      summary: Subscribe to bin events (Server-Sent Events)
+      operationId: streamEvents
+      security: [{ managementToken: [] }]
+      description: |
+        A long-lived `text/event-stream`. Browsers cannot send an `Authorization` header with `EventSource`,
+        so use `fetch` and read the stream.
+
+        Events: `ready` (stream is open), `request` (data is a request summary), `cleared`, `deleted` and `expired`
+        (the last two end the stream). Comment lines (`: ping`) are keep-alives.
+        Events are delivered in-process, so this requires a single API instance.
+      responses:
+        '200':
+          description: The event stream.
+          content:
+            text/event-stream:
+              schema: { type: string }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /b/{binId}:
+    parameters:
+      - $ref: '#/components/parameters/BinId'
+    get: { $ref: '#/components/x-capture/get' }
+    post: { $ref: '#/components/x-capture/post' }
+    put: { $ref: '#/components/x-capture/put' }
+    patch: { $ref: '#/components/x-capture/patch' }
+    delete: { $ref: '#/components/x-capture/delete' }
+    options: { $ref: '#/components/x-capture/options' }
+    head: { $ref: '#/components/x-capture/head' }
+  /b/{binId}/{path}:
+    parameters:
+      - $ref: '#/components/parameters/BinId'
+      - name: path
+        in: path
+        required: true
+        description: Any sub-path (may contain slashes). It is recorded with the request.
+        schema: { type: string }
+    get: { $ref: '#/components/x-capture/get' }
+    post: { $ref: '#/components/x-capture/post' }
+    put: { $ref: '#/components/x-capture/put' }
+    patch: { $ref: '#/components/x-capture/patch' }
+    delete: { $ref: '#/components/x-capture/delete' }
+    options: { $ref: '#/components/x-capture/options' }
+    head: { $ref: '#/components/x-capture/head' }
+components:
+  securitySchemes:
+    managementToken:
+      type: http
+      scheme: bearer
+      description: The `managementToken` returned when the bin was created.
+  parameters:
+    BinId:
+      name: binId
+      in: path
+      required: true
+      schema: { type: string, example: bin_7xKp9mQ2vR4nT8wZ1aB3cD5eF7gH9jK }
+  responses:
+    InvalidRequest:
+      description: The input is invalid.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Unauthorized:
+      description: Missing or invalid management credential, or unknown bin.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Gone:
+      description: The bin has expired (`BIN_EXPIRED`) or was deleted (`BIN_DELETED`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    RateLimited:
+      description: Too many requests.
+      headers:
+        Retry-After:
+          description: Seconds until the limit window resets.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+  x-capture:
+    get: &capture-op
+      tags: [Capture]
+      summary: Capture a request
+      description: |
+        Records the request (method, path, query, headers, raw body, parsed JSON when valid) and answers `200`.
+        The same operation is available for `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` and `HEAD`.
+        Bodies larger than the configured limit are rejected with `413` and not stored.
+        Unknown and deleted bins answer `404`; expired bins answer `410`.
+      requestBody:
+        required: false
+        content:
+          '*/*':
+            schema: { type: string, format: binary }
+      responses:
+        '200':
+          description: The request was captured.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, requestId]
+                properties:
+                  status: { type: string, enum: [captured] }
+                  requestId: { type: string }
+        '404':
+          description: Unknown or deleted bin.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '410':
+          description: The bin has expired.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '413':
+          description: The body exceeds the size limit.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '431':
+          description: Too many or too large headers.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+    post: *capture-op
+    put: *capture-op
+    patch: *capture-op
+    delete: *capture-op
+    options: *capture-op
+    head: *capture-op
+  schemas:
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+              enum:
+                - INVALID_REQUEST
+                - UNAUTHORIZED
+                - BIN_NOT_FOUND
+                - REQUEST_NOT_FOUND
+                - NOT_FOUND
+                - BIN_EXPIRED
+                - BIN_DELETED
+                - PAYLOAD_TOO_LARGE
+                - RATE_LIMITED
+                - HEADERS_TOO_LARGE
+                - INTERNAL_ERROR
+            message: { type: string }
+    CreateBinInput:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        ttlSeconds:
+          type: integer
+          minimum: 60
+          description: Lifetime of the bin. Limited by the server's `MAX_BIN_TTL_SECONDS` (default 7 days).
+    CreateBinResponse:
+      type: object
+      required: [id, name, captureUrl, dashboardUrl, managementToken, createdAt, expiresAt]
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true }
+        captureUrl: { type: string, format: uri }
+        dashboardUrl:
+          type: string
+          format: uri
+          description: Dashboard link. The management token is in the URL fragment, so treat the link like a password.
+        managementToken: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    BinMetadata:
+      type: object
+      required: [id, name, captureUrl, createdAt, expiresAt, requestCount]
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true }
+        captureUrl: { type: string, format: uri }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        requestCount: { type: integer }
+    RequestSummary:
+      type: object
+      required: [id, method, path, contentType, sizeBytes, receivedAt]
+      properties:
+        id: { type: string }
+        method: { type: string }
+        path: { type: string }
+        contentType: { type: string, nullable: true }
+        sizeBytes: { type: integer }
+        receivedAt: { type: string, format: date-time }
+    RequestListResponse:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/RequestSummary' }
+        nextCursor: { type: string, nullable: true }
+    CapturedRequestDetail:
+      type: object
+      required:
+        [
+          id,
+          binId,
+          method,
+          path,
+          query,
+          headers,
+          headersRedacted,
+          contentType,
+          userAgent,
+          body,
+          receivedAt,
+          source,
+        ]
+      properties:
+        id: { type: string }
+        binId: { type: string }
+        method: { type: string }
+        path: { type: string }
+        query:
+          type: object
+          additionalProperties: { type: array, items: { type: string } }
+        headers:
+          type: object
+          description: Lowercase header names. Repeated headers keep every value, in order.
+          additionalProperties: { type: array, items: { type: string } }
+        headersRedacted:
+          type: boolean
+          description: Whether sensitive values were replaced with `[REDACTED]`.
+        contentType: { type: string, nullable: true }
+        userAgent: { type: string, nullable: true }
+        body:
+          type: object
+          required: [raw, encoding, parsed, isJson, sizeBytes]
+          properties:
+            raw:
+              type: string
+              description: The exact body. Base64 when `encoding` is `base64` (non UTF-8 content or NUL bytes).
+            encoding: { type: string, enum: [utf8, base64] }
+            parsed:
+              nullable: true
+              description: The parsed JSON value when `isJson` is true, otherwise null.
+            isJson: { type: boolean }
+            sizeBytes: { type: integer }
+        receivedAt: { type: string, format: date-time }
+        source:
+          type: object
+          required: [ip]
+          properties:
+            ip: { type: string, nullable: true }

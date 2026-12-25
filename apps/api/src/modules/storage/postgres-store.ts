@@ -1,8 +1,14 @@
-import { and, count, desc, eq, isNotNull, lt, lte, notInArray, or } from 'drizzle-orm';
+import { and, count, desc, eq, isNotNull, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import type * as schema from '../../db/schema';
 import { bins, capturedRequests } from '../../db/schema';
-import type { BinRecord, BinStore, CapturedRequestRecord, RequestPage } from './types';
+import type {
+  BinRecord,
+  BinStore,
+  CapturedRequestRecord,
+  RequestPage,
+  RetentionLimits,
+} from './types';
 
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -45,7 +51,7 @@ export class PostgresStore implements BinStore {
     });
   }
 
-  async addRequest(request: CapturedRequestRecord, maxPerBin: number) {
+  async addRequest(request: CapturedRequestRecord, { maxRequests, maxBytes }: RetentionLimits) {
     await this.db.transaction(async (tx) => {
       await tx.insert(capturedRequests).values({
         id: request.id,
@@ -69,12 +75,25 @@ export class PostgresStore implements BinStore {
         .from(capturedRequests)
         .where(eq(capturedRequests.binId, request.binId))
         .orderBy(desc(capturedRequests.id))
-        .limit(maxPerBin);
+        .limit(maxRequests);
       await tx
         .delete(capturedRequests)
         .where(
           and(eq(capturedRequests.binId, request.binId), notInArray(capturedRequests.id, keep)),
         );
+      await tx.execute(sql`
+        DELETE FROM captured_requests
+        WHERE bin_id = ${request.binId} AND id IN (
+          SELECT id FROM (
+            SELECT id,
+              SUM(body_size_bytes) OVER (ORDER BY id DESC) AS running,
+              ROW_NUMBER() OVER (ORDER BY id DESC) AS position
+            FROM captured_requests
+            WHERE bin_id = ${request.binId}
+          ) newest_first
+          WHERE running > ${maxBytes} AND position > 1
+        )
+      `);
     });
   }
 

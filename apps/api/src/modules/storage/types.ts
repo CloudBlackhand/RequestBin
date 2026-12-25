@@ -30,11 +30,17 @@ export interface RequestPage {
   nextAfterId: string | null;
 }
 
+export interface RetentionLimits {
+  maxRequests: number;
+  /** Cap on the summed body size of retained requests. The newest request is always kept. */
+  maxBytes: number;
+}
+
 export interface BinStore {
   createBin(bin: BinRecord): Promise<void>;
   getBin(id: string): Promise<BinRecord | null>;
   markBinDeleted(id: string, at: Date): Promise<void>;
-  addRequest(request: CapturedRequestRecord, maxPerBin: number): Promise<void>;
+  addRequest(request: CapturedRequestRecord, limits: RetentionLimits): Promise<void>;
   listRequests(binId: string, opts: { limit: number; beforeId?: string }): Promise<RequestPage>;
   getRequest(binId: string, requestId: string): Promise<CapturedRequestRecord | null>;
   countRequests(binId: string): Promise<number>;

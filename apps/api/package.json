@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "start": "node dist/server.js",
+    "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
+    "start": "node --env-file-if-exists=../../.env dist/server.js",
     "build": "tsup",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx src/db/migrate-cli.ts"
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate-cli.ts"
   },
   "dependencies": {
     "@requestbin/shared": "workspace:*",
@@ -20,6 +20,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
     "@electric-sql/pglite": "0.6.3",
     "@types/node": "^26.6.12",
     "@types/pg": "8.23.1",
@@ -27,6 +28,11 @@
     "tsup": "^8.5.1",
     "tsx": "^4.23.16",
     "typescript": "~5.9.3",
-    "vitest": "^5.1.2"
-  }
+    "vitest": "^5.1.2",
+    "yaml": "2.9.1"
+  },
+  "files": [
+    "dist",
+    "drizzle"
+  ]
 }

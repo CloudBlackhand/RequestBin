@@ -1,0 +1,93 @@
+# API
+
+The full contract is in [`openapi.yaml`](./openapi.yaml) (OpenAPI 3). A test keeps it in sync with the routes the server registers. This page is the short, practical version.
+
+## Two kinds of access
+
+| Surface    | Routes                   | Who can call it                                             |
+| ---------- | ------------------------ | ----------------------------------------------------------- |
+| Capture    | `ANY /b/:binId[/...]`    | Anyone who knows the unguessable bin id                     |
+| Management | `/api/v1/...`, `/health` | Callers with the bin's management token (`/health` is open) |
+
+Knowing a capture URL never lets you read or delete what was captured. The management token is returned once, when the bin is created, and only its SHA-256 hash is stored.
+
+## Quick tour
+
+```bash
+# 1. Create a bin (the body is optional)
+curl -s -X POST localhost:3001/api/v1/bins \
+  -H 'content-type: application/json' \
+  -d '{"name":"Payment webhook test","ttlSeconds":3600}'
+
+# 2. Send anything to its capture URL
+curl -X POST "localhost:3001/b/$BIN_ID?source=local" \
+  -H 'content-type: application/json' -d '{"event":"payment.succeeded"}'
+
+# 3. Read it back with the management token
+curl -s "localhost:3001/api/v1/bins/$BIN_ID/requests" -H "authorization: Bearer $TOKEN"
+curl -s "localhost:3001/api/v1/bins/$BIN_ID/requests/$REQUEST_ID" -H "authorization: Bearer $TOKEN"
+```
+
+## Capture behaviour
+
+- Methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `HEAD`. Sub-paths are captured too (`/b/:binId/hooks/stripe`).
+- The response is `200 {"status":"captured","requestId":"..."}`. A request is stored before the response is sent; if storage fails the sender gets `500`, never a false success.
+- Headers and query parameters keep repeated values in order. Header names are lowercased.
+- The body is stored exactly as received. Valid UTF-8 is stored as text; anything else (or text containing NUL bytes, which PostgreSQL cannot store) is stored as base64 with `body.encoding: "base64"`.
+- `body.parsed` is filled only when the body is valid JSON and either the content type mentions JSON or the body starts with `{` or `[`.
+- Source IP is the socket address. `X-Forwarded-For` is ignored unless `TRUST_PROXY=true`.
+- Browsers can call capture URLs cross-origin (`Access-Control-Allow-Origin: *`, preflights answered).
+- Each bin keeps at most `MAX_REQUESTS_PER_BIN` requests and `MAX_BIN_BYTES` of body data; the oldest are dropped first.
+
+## Redaction
+
+`GET .../requests/:requestId` masks `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, `x-api-key`, `api-key`, `apikey`, `x-auth-token`, `x-access-token`, `x-csrf-token` and `x-xsrf-token` as `[REDACTED]`. Add `?redact=false` to get the original values. Request bodies are never altered.
+
+## Errors
+
+```json
+{
+  "error": {
+    "code": "PAYLOAD_TOO_LARGE",
+    "message": "The request body exceeds the configured size limit."
+  }
+}
+```
+
+| Status | Code                             | Meaning                                                                |
+| ------ | -------------------------------- | ---------------------------------------------------------------------- |
+| 400    | `INVALID_REQUEST`                | Bad input to a management route                                        |
+| 401    | `UNAUTHORIZED`                   | Missing/invalid token, or unknown bin (indistinguishable on purpose)   |
+| 404    | `BIN_NOT_FOUND`                  | Capture to an unknown or deleted bin                                   |
+| 404    | `REQUEST_NOT_FOUND`, `NOT_FOUND` | No such request / route                                                |
+| 410    | `BIN_EXPIRED`, `BIN_DELETED`     | The bin expired, or was deleted (management routes with a valid token) |
+| 413    | `PAYLOAD_TOO_LARGE`              | Body above `MAX_REQUEST_BODY_BYTES`; nothing is stored                 |
+| 429    | `RATE_LIMITED`                   | Rate limit hit; see the `Retry-After` header                           |
+| 431    | `HEADERS_TOO_LARGE`              | Too many or too large headers                                          |
+| 500    | `INTERNAL_ERROR`                 | Unexpected failure                                                     |
+
+## Rate limits
+
+Fixed windows of `RATE_LIMIT_WINDOW_SECONDS` (default 60), counted in memory per API instance:
+
+| Scope                      | Default | Variable                     |
+| -------------------------- | ------- | ---------------------------- |
+| Captures per bin           | 60      | `RATE_LIMIT_MAX_REQUESTS`    |
+| Captures per source IP     | 300     | `RATE_LIMIT_IP_MAX_REQUESTS` |
+| Bin creation per source IP | 20      | `RATE_LIMIT_BIN_CREATE_MAX`  |
+| Management calls per IP    | 600     | `RATE_LIMIT_MANAGEMENT_MAX`  |
+
+`/health` is never limited. Set `RATE_LIMIT_ENABLED=false` to turn limiting off. Behind a reverse proxy, set `TRUST_PROXY=true` so limits apply per client, not per proxy.
+
+## Realtime
+
+`GET /api/v1/bins/:binId/events` is a Server-Sent Events stream: `ready`, `request` (a request summary), `cleared`, `deleted`, `expired`. Browsers cannot attach an `Authorization` header to `EventSource`, so read it with `fetch`:
+
+```js
+const res = await fetch(`${API}/api/v1/bins/${id}/events`, {
+  headers: { authorization: `Bearer ${token}` },
+});
+for await (const chunk of res.body) console.log(new TextDecoder().decode(chunk));
+```
+
+Events are published in-process, so the stream only sees requests captured by the same API instance.
