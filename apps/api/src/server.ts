@@ -20,6 +20,7 @@ async function main() {
     config.CLEANUP_INTERVAL_SECONDS,
     () => new Date(),
     app.log,
+    config.BIN_TOMBSTONE_SECONDS,
   );
   const shutdown = async () => {
     stopCleanup();

@@ -148,6 +148,14 @@ describe.each(availableStoreKinds())('BinStore contract (%s)', (kind) => {
     expect(await store.countRequests('bin_a')).toBe(0);
   });
 
+  it('deleteExpired treats its argument as a cutoff for both expiry and deletion', async () => {
+    await store.createBin(bin('bin_old', { expiresAt: new Date(T0.getTime() - 1000) }));
+    await store.markBinDeleted('bin_b', T0);
+    expect(await store.deleteExpired(new Date(T0.getTime() - 5000))).toBe(0);
+    expect(await store.getBin('bin_old')).not.toBeNull();
+    expect(await store.getBin('bin_b')).not.toBeNull();
+  });
+
   it('deleteExpired removes expired and deleted bins with their requests', async () => {
     await store.createBin(bin('bin_old', { expiresAt: new Date(T0.getTime() - 1000) }));
     await store.addRequest(request('bin_old'), limits(100));

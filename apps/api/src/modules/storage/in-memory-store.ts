@@ -62,10 +62,10 @@ export class InMemoryStore implements BinStore {
     return count;
   }
 
-  async deleteExpired(now: Date) {
+  async deleteExpired(cutoff: Date) {
     let removed = 0;
     for (const [id, bin] of this.bins) {
-      if (bin.expiresAt <= now || bin.deletedAt) {
+      if (bin.expiresAt <= cutoff || (bin.deletedAt && bin.deletedAt <= cutoff)) {
         this.bins.delete(id);
         this.requests.delete(id);
         removed++;
