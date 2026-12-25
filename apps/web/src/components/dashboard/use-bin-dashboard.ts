@@ -20,6 +20,9 @@ export type Connection = 'connecting' | 'live' | 'reconnecting';
 /** Tokens received through the URL fragment, kept so effect re-runs still see them after the fragment is stripped. */
 const incomingTokens = new Map<string, string>();
 
+/** Statuses that will not fix themselves; anything else (5xx, 429, network) is retried. */
+const TERMINAL_STATUSES: ReadonlySet<number> = new Set([401, 404, 410]);
+
 const PAGE_SIZE = 50;
 const FRESH_MS = 2000;
 
@@ -173,7 +176,7 @@ export function useBinDashboard(binId: string, paused: boolean) {
           await refresh();
           delay = 1000;
         } catch (err) {
-          if (err instanceof ApiError && err.status !== 0) {
+          if (err instanceof ApiError && TERMINAL_STATUSES.has(err.status)) {
             setPhase(phaseFromError(err));
             return;
           }
