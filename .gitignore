@@ -12,3 +12,6 @@ next-env.d.ts
 .shots/
 test-results/
 playwright-report/
+
+# Local planning notes, never committed
+.md/
