@@ -116,4 +116,25 @@ describe('hostile input', () => {
     const result = normalizeBody(Buffer.from(text), 'application/json');
     expect(result).toMatchObject({ raw: text, isJson: false, parsed: null });
   });
+
+  it('does not keep parsed JSON that contains unpaired surrogate escapes', () => {
+    for (const text of [
+      String.raw`{"a":"\ud800"}`,
+      String.raw`{"\udc00":1}`,
+      String.raw`["x\ud83d"]`,
+    ]) {
+      const result = normalizeBody(Buffer.from(text), 'application/json');
+      expect(result).toMatchObject({ raw: text, isJson: false, parsed: null });
+    }
+  });
+
+  it('keeps parsed JSON with valid surrogate pairs and escaped backslash text', () => {
+    const pair = normalizeBody(Buffer.from(String.raw`{"a":"\ud83d\ude00"}`), 'application/json');
+    expect(pair).toMatchObject({ isJson: true, parsed: { a: '\u{1F600}' } });
+    const literal = normalizeBody(
+      Buffer.from(String.raw`{"a":"\\ud800 \\u0000"}`),
+      'application/json',
+    );
+    expect(literal).toMatchObject({ isJson: true, parsed: { a: String.raw`\ud800 \u0000` } });
+  });
 });

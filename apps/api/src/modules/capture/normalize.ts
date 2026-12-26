@@ -10,7 +10,8 @@ const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 // PostgreSQL text/jsonb cannot hold NUL characters, so they are never stored as text.
 const NUL = String.fromCharCode(0);
-const NUL_JSON_ESCAPE = String.raw`\u0000`;
+// JSON.stringify writes lone surrogates as escapes (valid pairs stay literal) and jsonb rejects them.
+const UNSTORABLE_JSON_ESCAPE = /(?<!\\)(?:\\\\)*\\u(?:0000|d[89a-f][0-9a-f]{2})/i;
 const REPLACEMENT_CHAR = String.fromCharCode(0xfffd);
 
 const stripNul = (value: string): string => value.replaceAll(NUL, REPLACEMENT_CHAR);
@@ -67,7 +68,7 @@ export function normalizeBody(
   if (looksLikeJson(contentType, text)) {
     try {
       const parsed = JSON.parse(text) as unknown;
-      if (JSON.stringify(parsed).includes(NUL_JSON_ESCAPE)) throw new Error('NUL in JSON');
+      if (UNSTORABLE_JSON_ESCAPE.test(JSON.stringify(parsed))) throw new Error('unstorable JSON');
       return { raw: text, encoding: 'utf8', parsed, isJson: true, sizeBytes: body.length };
     } catch {
       /* malformed JSON is kept as plain text */

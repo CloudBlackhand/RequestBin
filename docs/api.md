@@ -77,7 +77,7 @@ Fixed windows of `RATE_LIMIT_WINDOW_SECONDS` (default 60), counted in memory per
 | Bin creation per source IP | 20      | `RATE_LIMIT_BIN_CREATE_MAX`  |
 | Management calls per IP    | 600     | `RATE_LIMIT_MANAGEMENT_MAX`  |
 
-`/health` is never limited. Set `RATE_LIMIT_ENABLED=false` to turn limiting off. Behind a reverse proxy, set `TRUST_PROXY=true` so limits apply per client, not per proxy.
+`/health` is never limited. Set `RATE_LIMIT_ENABLED=false` to turn limiting off. Behind a reverse proxy, set `TRUST_PROXY=true` so limits apply per client, not per proxy. Do the opposite when the API is reachable directly: with `TRUST_PROXY=true`, any client can forge `X-Forwarded-For` and sidestep the per-IP limits, and with `false` behind a proxy every visitor shares the proxy's limit.
 
 ## Realtime
 

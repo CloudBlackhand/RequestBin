@@ -18,6 +18,21 @@ async function detail(binId: string, requestId: string, auth: Record<string, str
 }
 
 describe('capture endpoint', () => {
+  it('captures JSON containing an unpaired surrogate escape without failing', async () => {
+    const { bin, auth } = await createBin(ctx.app);
+    const body = String.raw`{"emoji":"\ud83d"}`;
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: `/b/${bin.id}`,
+      headers: { 'content-type': 'application/json' },
+      payload: body,
+    });
+    expect(res.statusCode).toBe(200);
+    const d = await detail(bin.id, res.json<{ requestId: string }>().requestId, auth);
+    expect(d.body.raw).toBe(body);
+    expect(d.body.isJson).toBe(false);
+  });
+
   it('captures a JSON POST with query, headers and parsed body (journey B)', async () => {
     const { bin, auth } = await createBin(ctx.app);
     const payload = { event: 'payment.succeeded', id: 'evt_123', amount: 4990, currency: 'BRL' };

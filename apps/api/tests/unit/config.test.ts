@@ -35,7 +35,11 @@ describe('database configuration', () => {
     expect(() => loadConfig({ NODE_ENV: 'production' })).toThrow(/DATABASE_URL/);
     expect(
       loadConfig({ NODE_ENV: 'production', DATABASE_URL: 'postgresql://u:p@db:5432/rb' }),
-    ).toMatchObject({ AUTO_MIGRATE: true, CLEANUP_INTERVAL_SECONDS: 300 });
+    ).toMatchObject({
+      AUTO_MIGRATE: true,
+      CLEANUP_INTERVAL_SECONDS: 300,
+      BIN_TOMBSTONE_SECONDS: 86_400,
+    });
   });
 });
 

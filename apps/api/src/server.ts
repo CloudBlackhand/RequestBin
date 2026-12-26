@@ -20,12 +20,21 @@ async function main() {
     config.CLEANUP_INTERVAL_SECONDS,
     () => new Date(),
     app.log,
+    config.BIN_TOMBSTONE_SECONDS,
   );
+  let shuttingDown = false;
   const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     stopCleanup();
-    await app.close();
-    await database?.pool.end();
-    process.exit(0);
+    try {
+      await app.close();
+      await database?.pool.end();
+      process.exit(0);
+    } catch (err) {
+      console.error(err instanceof Error ? err.message : err);
+      process.exit(1);
+    }
   };
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);

@@ -47,6 +47,7 @@ const schema = z
       .default('true')
       .transform((v) => v === 'true'),
     CLEANUP_INTERVAL_SECONDS: z.coerce.number().int().min(1).default(300),
+    BIN_TOMBSTONE_SECONDS: z.coerce.number().int().min(0).default(86_400),
   })
   .refine((c) => c.MAX_BIN_BYTES >= c.MAX_REQUEST_BODY_BYTES, {
     message: 'MAX_BIN_BYTES must not be smaller than MAX_REQUEST_BODY_BYTES',

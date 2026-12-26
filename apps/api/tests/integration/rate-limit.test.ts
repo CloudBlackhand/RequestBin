@@ -57,6 +57,7 @@ describe('rate limiting', () => {
     }
     expect(statuses).toEqual([401, 401, 401, 429]);
     expect(last?.headers['access-control-allow-origin']).toBe(origin);
+    expect(last?.headers['access-control-expose-headers']).toBe('retry-after');
   });
 
   it('starts a new window once the previous one has passed', async () => {

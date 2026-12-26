@@ -1,4 +1,4 @@
-import { and, count, desc, eq, isNotNull, lt, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import type * as schema from '../../db/schema';
 import { bins, capturedRequests } from '../../db/schema';
@@ -141,10 +141,10 @@ export class PostgresStore implements BinStore {
     return removed.length;
   }
 
-  async deleteExpired(now: Date) {
+  async deleteExpired(cutoff: Date) {
     const removed = await this.db
       .delete(bins)
-      .where(or(lte(bins.expiresAt, now), isNotNull(bins.deletedAt)))
+      .where(or(lte(bins.expiresAt, cutoff), lte(bins.deletedAt, cutoff)))
       .returning({ id: bins.id });
     return removed.length;
   }
