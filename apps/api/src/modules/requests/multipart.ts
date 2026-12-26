@@ -111,7 +111,7 @@ export function parseMultipart(body: Buffer, contentType: string | null): Multip
     return body[i] === CR && body[i + 1] === LF;
   };
 
-  let pos = -1;
+  let pos: number;
   for (let from = 0; ;) {
     const i = body.indexOf(delimiter, from);
     if (i === -1) return null;
@@ -130,7 +130,7 @@ export function parseMultipart(body: Buffer, contentType: string | null): Multip
     while (body[cursor] === 32 || body[cursor] === 9) cursor++;
     cursor += 2;
 
-    let end = -1;
+    let end: number;
     for (let from = cursor - 2; ;) {
       const i = body.indexOf(lineDelimiter, from);
       if (i === -1) return null;
