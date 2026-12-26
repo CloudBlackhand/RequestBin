@@ -6,7 +6,7 @@ if (!DATABASE_URL) {
   console.error('DATABASE_URL is required to run migrations.');
   process.exit(1);
 }
-const { db, pool } = createDatabase(DATABASE_URL);
+const { db, pool } = createDatabase(DATABASE_URL, { statementTimeoutMs: 0 });
 await runMigrations(db);
 await pool.end();
 console.log('Migrations applied.');

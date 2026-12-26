@@ -7,8 +7,15 @@ import { startRetentionCleanup } from './modules/storage/retention-cleanup';
 
 async function main() {
   const config = loadConfig();
+  if (config.DATABASE_URL && config.AUTO_MIGRATE) {
+    const migrator = createDatabase(config.DATABASE_URL, { statementTimeoutMs: 0 });
+    try {
+      await runMigrations(migrator.db);
+    } finally {
+      await migrator.pool.end();
+    }
+  }
   const database = config.DATABASE_URL ? createDatabase(config.DATABASE_URL) : null;
-  if (database && config.AUTO_MIGRATE) await runMigrations(database.db);
 
   const store = database ? new PostgresStore(database.db) : new InMemoryStore();
   const app = await buildApp({ config, store });
