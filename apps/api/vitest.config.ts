@@ -17,6 +17,9 @@ const storeProject = (name: string) => ({
 
 export default defineConfig({
   test: {
+    // Test files share one PostgreSQL database and TRUNCATE it between tests, so files
+    // running side by side deadlock and clobber each other's rows.
+    fileParallelism: !process.env.TEST_DATABASE_URL,
     projects: [
       {
         extends: true,
