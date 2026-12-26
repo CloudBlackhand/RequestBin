@@ -3,13 +3,25 @@ import { and, count, desc, eq, lt, lte, notInArray, or, sql } from 'drizzle-orm'
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import type * as schema from '../../db/schema';
 import { bins, capturedRequests } from '../../db/schema';
-import type {
-  BinRecord,
-  BinStore,
-  CapturedRequestRecord,
-  RequestPage,
-  RetentionLimits,
+import {
+  BinGoneError,
+  type BinRecord,
+  type BinStore,
+  type CapturedRequestRecord,
+  type RequestPage,
+  type RetentionLimits,
 } from './types';
+
+const FOREIGN_KEY_VIOLATION = '23503';
+
+/** Drizzle wraps driver errors, so look through the whole cause chain for the SQLSTATE. */
+function isForeignKeyViolation(err: unknown): boolean {
+  for (let current = err, depth = 0; current && depth < 5; depth++) {
+    if ((current as { code?: unknown }).code === FOREIGN_KEY_VIOLATION) return true;
+    current = (current as { cause?: unknown }).cause;
+  }
+  return false;
+}
 
 export type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -56,8 +68,22 @@ export class PostgresStore implements BinStore {
     });
   }
 
-  async addRequest(request: CapturedRequestRecord, { maxRequests, maxBytes }: RetentionLimits) {
+  async addRequest(request: CapturedRequestRecord, limits: RetentionLimits) {
+    try {
+      await this.insertWithRetention(request, limits);
+    } catch (err) {
+      if (isForeignKeyViolation(err)) throw new BinGoneError();
+      throw err;
+    }
+  }
+
+  private async insertWithRetention(
+    request: CapturedRequestRecord,
+    { maxRequests, maxBytes }: RetentionLimits,
+  ) {
     await this.db.transaction(async (tx) => {
+      // Writers to one bin queue up here, so concurrent captures cannot each keep a full set.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${request.binId}, 0))`);
       await tx.insert(capturedRequests).values({
         id: request.id,
         binId: request.binId,

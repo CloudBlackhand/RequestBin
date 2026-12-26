@@ -27,6 +27,17 @@ export async function createTestApp(overrides: Record<string, string> = {}): Pro
   return { app, store, clock };
 }
 
+/** Builds an app whose store is wrapped by `wrap`, to inject failures and races. */
+export async function createTestAppWithStore(
+  wrap: (real: BinStore) => BinStore,
+  overrides: Record<string, string> = {},
+): Promise<TestContext> {
+  const clock = { now: new Date('2026-12-24T18:00:00.000Z') };
+  const store = wrap(await createStore(currentStoreKind()));
+  const app = await buildApp({ config: testConfig(overrides), store, clock: () => clock.now });
+  return { app, store, clock };
+}
+
 export async function createBin(app: FastifyInstance, body: object = {}) {
   const res = await app.inject({ method: 'POST', url: '/api/v1/bins', payload: body });
   const bin = res.json<CreateBinResponse>();

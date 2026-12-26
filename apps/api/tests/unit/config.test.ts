@@ -44,6 +44,11 @@ describe('database configuration', () => {
 });
 
 describe('limits configuration', () => {
+  it('gives uploads one minute by default and rejects a zero timeout', () => {
+    expect(loadConfig({}).REQUEST_TIMEOUT_SECONDS).toBe(60);
+    expect(() => loadConfig({ REQUEST_TIMEOUT_SECONDS: '0' })).toThrow(/REQUEST_TIMEOUT_SECONDS/);
+  });
+
   it('rejects a per-bin byte cap smaller than the maximum body', () => {
     expect(() => loadConfig({ MAX_BIN_BYTES: '100', MAX_REQUEST_BODY_BYTES: '1000' })).toThrow(
       /MAX_BIN_BYTES/,

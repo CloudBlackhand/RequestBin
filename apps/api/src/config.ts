@@ -19,6 +19,7 @@ const schema = z
     MAX_REQUEST_BODY_BYTES: z.coerce.number().int().min(1).default(1_048_576),
     MAX_HEADER_BYTES: z.coerce.number().int().min(1024).default(16_384),
     MAX_HEADER_COUNT: z.coerce.number().int().min(1).default(100),
+    REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().min(1).default(60),
     TRUST_PROXY: bool,
     CORS_ALLOWED_ORIGINS: z
       .string()
