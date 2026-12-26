@@ -2,7 +2,9 @@ name: Release
 
 # Publishing a GitHub release builds the multi-arch Docker images and pushes them to GHCR
 # as ghcr.io/<owner>/requestbin-api and ghcr.io/<owner>/requestbin-web, tagged with the
-# release version (v0.1.0 -> 0.1.0), its major.minor (0.1) and latest.
+# release version (v0.1.0 -> 0.1.0), its major.minor (0.1) and latest. Pre-releases
+# (v0.1.0-rc.0 -> 0.1.0-rc.0) only get the exact version tag — they never claim
+# major.minor or latest.
 on:
   release:
     types: [published]
@@ -32,13 +34,21 @@ jobs:
         run: |
           owner="${GITHUB_REPOSITORY_OWNER,,}"
           version="${GITHUB_REF_NAME#v}"
-          minor="$(echo "$version" | cut -d. -f1,2)"
           test -n "$version" && test "$version" != "$GITHUB_REF_NAME"
+          if [[ "$version" == *-* ]]; then
+            # pre-release: exact version tag only
+            api_tags="ghcr.io/$owner/requestbin-api:$version"
+            web_tags="ghcr.io/$owner/requestbin-web:$version"
+          else
+            minor="$(echo "$version" | cut -d. -f1,2)"
+            api_tags="ghcr.io/$owner/requestbin-api:$version,ghcr.io/$owner/requestbin-api:$minor,ghcr.io/$owner/requestbin-api:latest"
+            web_tags="ghcr.io/$owner/requestbin-web:$version,ghcr.io/$owner/requestbin-web:$minor,ghcr.io/$owner/requestbin-web:latest"
+          fi
           {
             echo "owner=$owner"
             echo "version=$version"
-            echo "api_tags=ghcr.io/$owner/requestbin-api:$version,ghcr.io/$owner/requestbin-api:$minor,ghcr.io/$owner/requestbin-api:latest"
-            echo "web_tags=ghcr.io/$owner/requestbin-web:$version,ghcr.io/$owner/requestbin-web:$minor,ghcr.io/$owner/requestbin-web:latest"
+            echo "api_tags=$api_tags"
+            echo "web_tags=$web_tags"
           } >> "$GITHUB_ENV"
 
       - name: Build and push the API image
