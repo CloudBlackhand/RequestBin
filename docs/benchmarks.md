@@ -84,12 +84,12 @@ PostgreSQL 17:
 | 1 KiB  |          50 |    1,940 |         176 | 220 |   678 | 803 | 904 |      0 |
 | 64 KiB |          50 |    1,330 |         133 | 361 |   624 | 638 | 682 |      0 |
 
-| Store     | Subscribers | Events sent |        Deliveries | Loss |  p50 | p97.5 |  p99 |  max | Streams dropped |
-| --------- | ----------: | ----------: | ----------------: | ---: | ---: | ----: | ---: | ---: | --------------: |
-| memory    |         100 |         200 |   20,000 / 20,000 |   0% | 2.00 |  4.00 | 5.00 | 11.0 |               0 |
-| memory    |         500 |         200 | 100,000 / 100,000 |   0% | 8.00 |  15.0 | 16.0 | 18.0 |               0 |
-| postgres  |         100 |         200 |   20,000 / 20,000 |   0% | 11.0 |  28.0 | 41.0 | 67.0 |               0 |
-| postgres  |         500 |         200 | 100,000 / 100,000 |   0% | 19.0 |   117 |  167 |  222 |               0 |
+| Store    | Subscribers | Events sent |        Deliveries | Loss |  p50 | p97.5 |  p99 |  max | Streams dropped |
+| -------- | ----------: | ----------: | ----------------: | ---: | ---: | ----: | ---: | ---: | --------------: |
+| memory   |         100 |         200 |   20,000 / 20,000 |   0% | 2.00 |  4.00 | 5.00 | 11.0 |               0 |
+| memory   |         500 |         200 | 100,000 / 100,000 |   0% | 8.00 |  15.0 | 16.0 | 18.0 |               0 |
+| postgres |         100 |         200 |   20,000 / 20,000 |   0% | 11.0 |  28.0 | 41.0 | 67.0 |               0 |
+| postgres |         500 |         200 | 100,000 / 100,000 |   0% | 19.0 |   117 |  167 |  222 |               0 |
 
 The capture gap is structural, not a regression: writes to the same bin serialize on a
 transaction-scoped advisory lock (that is what keeps the request and byte caps exact under
