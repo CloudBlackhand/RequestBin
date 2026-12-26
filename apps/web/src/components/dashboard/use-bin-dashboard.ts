@@ -8,7 +8,7 @@ import type {
 } from '@requestbin/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
-import { mergeSummaries } from '@/lib/format';
+import { mergeSummaries, reconcileSummaries } from '@/lib/format';
 import { readBinStream, StreamError, type StreamEvent } from '@/lib/sse';
 import { forgetBin, getStoredBin, markBinDeleted, saveBin, tokenFromHash } from '@/lib/storage';
 
@@ -54,6 +54,8 @@ export function useBinDashboard(binId: string, paused: boolean) {
   const [attempt, setAttempt] = useState(0);
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
+  /** Requests that arrived through the stream while a resync was in flight. */
+  const liveIds = useRef<Set<string>>(new Set());
 
   const markFresh = useCallback((id: string) => {
     setFresh((s) => new Set(s).add(id));
@@ -102,13 +104,15 @@ export function useBinDashboard(binId: string, paused: boolean) {
     setPhase({ kind: 'loading' });
 
     async function refresh() {
+      liveIds.current = new Set();
       const [meta, page] = await Promise.all([
         api.getBin(binId, token!),
         api.listRequests(binId, token!, { limit: PAGE_SIZE }),
       ]);
       if (cancelled) return;
       setBin(meta);
-      setItems((prev) => mergeSummaries(prev, page.items));
+      const live = liveIds.current;
+      setItems((prev) => reconcileSummaries(prev, page.items, page.nextCursor !== null, live));
       setNextCursor((prev) => (prev && page.nextCursor ? prev : page.nextCursor));
       saveBin({
         id: meta.id,
@@ -121,12 +125,25 @@ export function useBinDashboard(binId: string, paused: boolean) {
       setPhase({ kind: 'ready' });
     }
 
+    /** Once the stream is live, reload from the server so nothing captured before it opened is missed. */
+    async function resync() {
+      try {
+        await refresh();
+      } catch (err) {
+        if (!cancelled && err instanceof ApiError && TERMINAL_STATUSES.has(err.status)) {
+          setPhase(phaseFromError(err));
+        }
+      }
+    }
+
     function onEvent(event: StreamEvent) {
       switch (event.type) {
         case 'ready':
           setConnection('live');
+          void resync();
           break;
         case 'request':
+          liveIds.current.add(event.request.id);
           setBin((b) => (b ? { ...b, requestCount: b.requestCount + 1 } : b));
           if (pausedRef.current) setPending((p) => mergeSummaries(p, [event.request]));
           else {
