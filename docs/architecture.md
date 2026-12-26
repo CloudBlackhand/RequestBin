@@ -37,6 +37,8 @@ infra/docker/       Dockerfile (api and web targets)
 
 ## Decisions worth knowing
 
+The significant ones are recorded as ADRs in [adr/](adr/README.md); this is the short tour.
+
 - **Capture path stays small.** A capture does: rate-limit check, body read (as a `Buffer`, any content type), normalise, one transactional write (writers to the same bin queue on a transaction-scoped advisory lock, so the request and byte caps stay exact under concurrency), a fire-and-forget event publish, response. Nothing waits on dashboard clients. If the write fails the sender gets a `500`.
 - **Two credentials.** The bin id (capture) and the management token (read/delete) are independent random values. Only the token's SHA-256 hash is stored, and comparison is constant-time. Unknown bins and wrong tokens take the same path and return the same error.
 - **Storage behind an interface.** `BinStore` has an in-memory implementation (used when `DATABASE_URL` is unset) and a PostgreSQL one. Both run the same contract test suite. The integration tests also run against PGlite (PostgreSQL compiled to WebAssembly) with the real migrations, and against a real server when `TEST_DATABASE_URL` is set.
