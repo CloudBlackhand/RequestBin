@@ -40,6 +40,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const clock = options.clock ?? (() => new Date());
   const store = options.store ?? new InMemoryStore();
 
+  const requestTimeoutMs = config.REQUEST_TIMEOUT_SECONDS * 1000;
+
   const app = Fastify({
     logger: options.logger ?? {
       level: config.NODE_ENV === 'test' && !options.logStream ? 'silent' : 'info',
@@ -51,7 +53,15 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     trustProxy: config.TRUST_PROXY,
     bodyLimit: MANAGEMENT_BODY_LIMIT_BYTES,
     exposeHeadRoutes: false,
-    http: { maxHeaderSize: config.MAX_HEADER_BYTES },
+    // Fastify leaves Node's request timeout at 0 (off), so a client that stalls mid-body would hold a
+    // socket forever. Node also ignores requestTimeout unless headersTimeout is not larger than it,
+    // and only checks every 30 s by default, so all three are set together.
+    requestTimeout: requestTimeoutMs,
+    http: {
+      maxHeaderSize: config.MAX_HEADER_BYTES,
+      headersTimeout: Math.min(60_000, requestTimeoutMs),
+      connectionsCheckingInterval: Math.min(requestTimeoutMs / 2, 5000),
+    },
   });
   app.server.maxHeadersCount = config.MAX_HEADER_COUNT + 1;
   const parseJson = app.getDefaultJsonParser('error', 'error');
