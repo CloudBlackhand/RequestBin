@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createRequestIdFactory } from '../../src/lib/security';
-import type { BinRecord, BinStore, CapturedRequestRecord } from '../../src/modules/storage/types';
+import {
+  BinGoneError,
+  type BinRecord,
+  type BinStore,
+  type CapturedRequestRecord,
+} from '../../src/modules/storage/types';
 import { availableStoreKinds, createStore } from './stores';
 
 const limits = (maxRequests: number, maxBytes = Number.MAX_SAFE_INTEGER) => ({
@@ -62,6 +67,35 @@ describe.each(availableStoreKinds())('BinStore contract (%s)', (kind) => {
     await store.addRequest(r, limits(100));
     expect(await store.getRequest('bin_a', r.id)).toEqual(r);
     expect(await store.getRequest('bin_b', r.id)).toBeNull();
+  });
+
+  it('refuses a request for a bin that no longer exists', async () => {
+    await expect(store.addRequest(request('bin_gone'), limits(100))).rejects.toBeInstanceOf(
+      BinGoneError,
+    );
+    await store.deleteExpired(new Date(T0.getTime() + 10 * 3600_000));
+    await expect(store.addRequest(request('bin_a'), limits(100))).rejects.toBeInstanceOf(
+      BinGoneError,
+    );
+  });
+
+  it('keeps retention exact when many requests arrive at the same time', async () => {
+    const all = Array.from({ length: 30 }, () => request('bin_a'));
+    await Promise.all(all.map((r) => store.addRequest(r, limits(5))));
+    expect(await store.countRequests('bin_a')).toBe(5);
+    const kept = (await store.listRequests('bin_a', { limit: 10 })).items.map((r) => r.id);
+    const newest = all
+      .map((r) => r.id)
+      .sort()
+      .reverse()
+      .slice(0, 5);
+    expect(kept).toEqual(newest);
+  });
+
+  it('keeps the byte cap exact under concurrent writes', async () => {
+    const all = Array.from({ length: 20 }, () => request('bin_a', { bodySizeBytes: 100 }));
+    await Promise.all(all.map((r) => store.addRequest(r, limits(1000, 450))));
+    expect(await store.countRequests('bin_a')).toBe(4);
   });
 
   it('round-trips non-JSON, empty and null-valued bodies', async () => {

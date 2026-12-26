@@ -1,5 +1,12 @@
 import type { BinResponse } from '@requestbin/shared';
 
+/** The bin was removed (expired or deleted and purged) before the write could finish. */
+export class BinGoneError extends Error {
+  constructor() {
+    super('The bin no longer exists.');
+  }
+}
+
 export interface BinRecord {
   id: string;
   name: string | null;
@@ -44,6 +51,7 @@ export interface BinStore {
   getBin(id: string): Promise<BinRecord | null>;
   markBinDeleted(id: string, at: Date): Promise<void>;
   setBinResponse(id: string, response: BinResponse | null): Promise<void>;
+  /** Rejects with BinGoneError when the bin does not exist. */
   addRequest(request: CapturedRequestRecord, limits: RetentionLimits): Promise<void>;
   listRequests(binId: string, opts: { limit: number; beforeId?: string }): Promise<RequestPage>;
   getRequest(binId: string, requestId: string): Promise<CapturedRequestRecord | null>;
