@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export * from './sse';
+
 export const REDACTED_VALUE = '[REDACTED]';
 
 export const SENSITIVE_HEADERS: ReadonlySet<string> = new Set([
