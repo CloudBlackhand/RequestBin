@@ -67,18 +67,9 @@ fan-out publish and two log lines per request — all on one thread, as designed
 
 ### CI runner — PostgreSQL 17
 
-GitHub Actions `ubuntu-latest`, PostgreSQL 17 (service container), Node 22. Updated from the
-latest run of the Benchmarks workflow; see the job summary for the current numbers.
-
-| Body   | Connections | Requests | Req/s (avg) | p50 | p97.5 | p99 | max | Failed |
-| ------ | ----------: | -------: | ----------: | --: | ----: | --: | --: | -----: |
-| 1 KiB  |          50 |        - |           - |   - |     - |   - |   - |      - |
-| 64 KiB |          50 |        - |           - |   - |     - |   - |   - |      - |
-
-| Subscribers | Events sent | Deliveries | Loss | p50 | p97.5 | p99 | max | Streams dropped |
-| ----------: | ----------: | ---------: | ---: | --: | ----: | --: | --: | --------------: |
-|         100 |         200 |          - |    - |   - |     - |   - |   - |               - |
-|         500 |         200 |          - |    - |   - |     - |   - |   - |               - |
+GitHub Actions `ubuntu-latest`, PostgreSQL 17 (service container), Node 22. The Benchmarks
+workflow publishes the markdown reports to the job summary of every run; the tables here are
+copied over whenever a run represents the current state of `main`.
 
 One PostgreSQL-specific caveat: writes to the same bin serialize on an advisory lock, so the
 capture numbers measure a single bin's write path, not table-level parallelism across bins.
