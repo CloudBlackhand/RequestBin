@@ -22,7 +22,7 @@
   },
   "devDependencies": {
     "@apidevtools/swagger-parser": "13.1.0",
-    "@electric-sql/pglite": "0.6.3",
+    "@electric-sql/pglite": "0.6.4",
     "@types/node": "^26.6.12",
     "@types/pg": "8.23.1",
     "autocannon": "9.0.0",
