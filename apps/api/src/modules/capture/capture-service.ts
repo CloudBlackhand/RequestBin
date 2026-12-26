@@ -1,5 +1,11 @@
 import type { Config } from '../../config';
-import type { BinRecord, BinStore, CapturedRequestRecord } from '../storage/types';
+import { errors } from '../../lib/errors';
+import {
+  BinGoneError,
+  type BinRecord,
+  type BinStore,
+  type CapturedRequestRecord,
+} from '../storage/types';
 import type { EventBus } from '../realtime/events';
 import { toSummary } from '../requests/serializers';
 import { headersFromRaw, normalizeBody, parseQuery, pathFromUrl } from './normalize';
@@ -42,10 +48,16 @@ export class CaptureService {
       userAgent: headers['user-agent']?.[0] ?? null,
       receivedAt: this.clock(),
     };
-    await this.store.addRequest(record, {
-      maxRequests: this.config.MAX_REQUESTS_PER_BIN,
-      maxBytes: this.config.MAX_BIN_BYTES,
-    });
+    try {
+      await this.store.addRequest(record, {
+        maxRequests: this.config.MAX_REQUESTS_PER_BIN,
+        maxBytes: this.config.MAX_BIN_BYTES,
+      });
+    } catch (err) {
+      // The bin expired and was purged between the lookup and the write: same answer as an unknown bin.
+      if (err instanceof BinGoneError) throw errors.binNotFound();
+      throw err;
+    }
     this.bus?.publish(bin.id, { type: 'request', request: toSummary(record) });
     return record;
   }

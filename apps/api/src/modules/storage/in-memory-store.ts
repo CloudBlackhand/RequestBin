@@ -1,10 +1,11 @@
 import type { BinResponse } from '@requestbin/shared';
-import type {
-  BinRecord,
-  BinStore,
-  CapturedRequestRecord,
-  RequestPage,
-  RetentionLimits,
+import {
+  BinGoneError,
+  type BinRecord,
+  type BinStore,
+  type CapturedRequestRecord,
+  type RequestPage,
+  type RetentionLimits,
 } from './types';
 
 export class InMemoryStore implements BinStore {
@@ -34,7 +35,7 @@ export class InMemoryStore implements BinStore {
 
   async addRequest(request: CapturedRequestRecord, { maxRequests, maxBytes }: RetentionLimits) {
     const list = this.requests.get(request.binId);
-    if (!list) return;
+    if (!list) throw new BinGoneError();
     list.push(request);
     if (list.length > maxRequests) list.splice(0, list.length - maxRequests);
     let total = list.reduce((sum, r) => sum + r.bodySizeBytes, 0);
