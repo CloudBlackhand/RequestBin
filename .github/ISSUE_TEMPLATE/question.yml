@@ -1,0 +1,18 @@
+name: Question
+description: Ask about usage or behavior
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [README](https://github.com/CloudBlackhand/RequestBin#readme) and
+        [docs/](https://github.com/CloudBlackhand/RequestBin/tree/main/docs) first —
+        the API guide and the architecture notes answer most things.
+
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like to know?
+      description: Context helps — what are you building or debugging?
+    validations:
+      required: true
