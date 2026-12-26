@@ -37,6 +37,7 @@ curl -s "localhost:3001/api/v1/bins/$BIN_ID/requests/$REQUEST_ID" -H "authorizat
 - `body.multipart` lists the parts of a `multipart/*` body (name, filename, content type, size, headers and, for text, the value cut at 16384 characters; binary parts have `text: null`). It is computed when a request is read, never stored, so `body.raw` stays the exact bytes. It is `null` for other bodies and for multipart that cannot be parsed. At most 100 parts are listed (`truncated` says when there were more).
 - `body.parsed` is filled only when the body is valid JSON and either the content type mentions JSON or the body starts with `{` or `[`.
 - Source IP is the socket address. `X-Forwarded-For` is ignored unless `TRUST_PROXY=true`.
+- The bin is looked up before the body is read: a request to an unknown (`404`) or expired (`410`) bin is answered at once and, if it announced a body, the connection is closed, so nobody can make the server buffer uploads that will never be stored.
 - A sender has `REQUEST_TIMEOUT_SECONDS` (default 60) to deliver a complete request; slower ones get `408` and the connection is closed. The event stream is not affected.
 - If the bin expires and is purged while a request is being stored, the sender gets the same `404 BIN_NOT_FOUND` as for an unknown bin, never a `500`.
 - Browsers can call capture URLs cross-origin (`Access-Control-Allow-Origin: *`, preflights answered).
@@ -103,7 +104,7 @@ Fixed windows of `RATE_LIMIT_WINDOW_SECONDS` (default 60), counted in memory per
 
 `GET /api/v1/bins/:binId/events` is a Server-Sent Events stream: `ready`, `request` (a request summary), `cleared`, `deleted`, `expired`. `ready` carries `{ "binId", "heartbeatSeconds" }`; a `: ping` comment follows every `heartbeatSeconds`, so a client can treat three missed beats as a dead connection and reconnect.
 
-The stream is a live feed, not a log: nothing is replayed after a reconnect. Subscribe first, and when `ready` arrives list the requests (`GET .../requests`) to fill anything captured before the stream opened or while it was down. The dashboard and the CLI do exactly this on every `ready`. Browsers cannot attach an `Authorization` header to `EventSource`, so read it with `fetch`:
+A client that stops reading is disconnected once `SSE_MAX_BUFFERED_BYTES` of events are queued for it, and reconnects (and resyncs) like after any other drop. The stream is a live feed, not a log: nothing is replayed after a reconnect. Subscribe first, and when `ready` arrives list the requests (`GET .../requests`) to fill anything captured before the stream opened or while it was down. The dashboard and the CLI do exactly this on every `ready`. Browsers cannot attach an `Authorization` header to `EventSource`, so read it with `fetch`:
 
 ```js
 const res = await fetch(`${API}/api/v1/bins/${id}/events`, {

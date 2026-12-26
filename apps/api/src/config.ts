@@ -5,6 +5,18 @@ const bool = z
   .default('false')
   .transform((v) => v === 'true');
 
+/** The browser sends origins in their canonical form, so that is the form that has to be configured. */
+function parseOrigin(entry: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(entry);
+  } catch {
+    return null;
+  }
+  const plain = url.pathname === '/' && !url.search && !url.hash && !url.username && !url.password;
+  return (url.protocol === 'http:' || url.protocol === 'https:') && plain ? url.origin : null;
+}
+
 const schema = z
   .object({
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -24,14 +36,27 @@ const schema = z
     CORS_ALLOWED_ORIGINS: z
       .string()
       .optional()
-      .transform((v) =>
-        v
-          ? v
-              .split(',')
-              .map((o) => o.trim())
-              .filter(Boolean)
-          : undefined,
-      ),
+      .transform((value, ctx) => {
+        const entries = (value ?? '')
+          .split(',')
+          .map((o) => o.trim())
+          .filter(Boolean);
+        if (entries.length === 0) return undefined;
+        const origins: string[] = [];
+        for (const entry of entries) {
+          const origin = parseOrigin(entry);
+          if (!origin) {
+            ctx.issues.push({
+              code: 'custom',
+              input: value,
+              message: `"${entry}" is not an origin. Use scheme://host[:port] with no path, query or credentials.`,
+            });
+            return z.NEVER;
+          }
+          origins.push(origin);
+        }
+        return origins;
+      }),
     RATE_LIMIT_ENABLED: z
       .enum(['true', 'false'])
       .default('true')
@@ -42,6 +67,7 @@ const schema = z
     RATE_LIMIT_BIN_CREATE_MAX: z.coerce.number().int().min(1).default(20),
     RATE_LIMIT_MANAGEMENT_MAX: z.coerce.number().int().min(1).default(600),
     SSE_HEARTBEAT_SECONDS: z.coerce.number().int().min(1).default(20),
+    SSE_MAX_BUFFERED_BYTES: z.coerce.number().int().min(1024).default(1_048_576),
     DATABASE_URL: z.string().url().optional(),
     AUTO_MIGRATE: z
       .enum(['true', 'false'])
