@@ -1,5 +1,7 @@
 import type {
   BinMetadata,
+  BinResponse,
+  BinResponseInput,
   CapturedRequestDetail,
   CreateBinResponse,
   RequestListResponse,
@@ -64,6 +66,14 @@ export const api = {
       `/api/v1/bins/${id}/requests/${requestId}?redact=${redact ? 'true' : 'false'}`,
       { token },
     ),
+  setResponse: (id: string, token: string, input: BinResponseInput) =>
+    request<BinResponse>(`/api/v1/bins/${id}/response`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+      token,
+    }),
+  resetResponse: (id: string, token: string) =>
+    request<void>(`/api/v1/bins/${id}/response`, { method: 'DELETE', token }),
   clearRequests: (id: string, token: string) =>
     request<void>(`/api/v1/bins/${id}/requests`, { method: 'DELETE', token }),
 };
