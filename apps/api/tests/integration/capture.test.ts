@@ -1,6 +1,7 @@
 import type { CapturedRequestDetail, RequestListResponse } from '@requestbin/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createBin, createTestApp, type TestContext } from './helpers';
+import type { BinStore } from '../../src/modules/storage/types';
+import { createBin, createTestApp, createTestAppWithStore, type TestContext } from './helpers';
 
 let ctx: TestContext;
 beforeEach(async () => {
@@ -18,6 +19,37 @@ async function detail(binId: string, requestId: string, auth: Record<string, str
 }
 
 describe('capture endpoint', () => {
+  it('answers like an unknown bin when the bin is purged while a capture is in flight', async () => {
+    let purged = false;
+    const racing = await createTestAppWithStore((real) =>
+      Object.assign(Object.create(real) as BinStore, {
+        addRequest: async (...args: Parameters<BinStore['addRequest']>) => {
+          if (!purged) {
+            purged = true;
+            await real.deleteExpired(new Date(Date.now() + 10 * 86_400_000));
+          }
+          return real.addRequest(...args);
+        },
+      }),
+    );
+    const first = await createBin(racing.app);
+    const res = await racing.app.inject({
+      method: 'POST',
+      url: `/b/${first.bin.id}`,
+      payload: 'x',
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ error: { code: 'BIN_NOT_FOUND' } });
+
+    // The failure is contained: other bins keep capturing.
+    const second = await createBin(racing.app);
+    expect(
+      (await racing.app.inject({ method: 'POST', url: `/b/${second.bin.id}`, payload: 'x' }))
+        .statusCode,
+    ).toBe(200);
+    await racing.app.close();
+  });
+
   it('exposes the parts of a multipart upload and keeps the exact bytes', async () => {
     const { bin, auth } = await createBin(ctx.app);
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x0d, 0x0a]);
