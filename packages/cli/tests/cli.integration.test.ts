@@ -494,6 +494,33 @@ describe('requestbin listen', () => {
     expect(lines[0]).toMatchObject({ type: 'request', request: { method: 'POST' } });
   });
 
+  it('notices a stream that goes silent and reconnects', async () => {
+    let streams = 0;
+    let lists = 0;
+    const stub = http.createServer((req, res) => {
+      if (req.url?.startsWith('/api/v1/bins/bin_stub/requests')) {
+        lists++;
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end('{"items":[],"nextCursor":null}');
+      } else if (req.url === '/api/v1/bins/bin_stub/events') {
+        streams++;
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.write('event: ready\ndata: {"binId":"bin_stub","heartbeatSeconds":1}\n\n');
+      } else res.writeHead(404).end();
+    });
+    await new Promise<void>((resolve) => stub.listen(0, '127.0.0.1', resolve));
+    const stubUrl = `http://127.0.0.1:${(stub.address() as net.AddressInfo).port}`;
+
+    const session = start(['listen', 'bin_stub', '--token', 'mgt_x', '--api', stubUrl]);
+    await waitFor(() => streams >= 2, 'a second connection after the silence', 25_000);
+    session.abort();
+    expect(await session.done).toBe(0);
+    expect(session.buffers.err).toContain('Connection lost');
+    expect(lists).toBeGreaterThanOrEqual(3);
+    stub.closeAllConnections();
+    await new Promise((resolve) => stub.close(resolve));
+  });
+
   it('stops by itself when the bin is deleted', async () => {
     const bin = await createBin();
     const session = start(['listen']);

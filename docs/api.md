@@ -99,7 +99,9 @@ Fixed windows of `RATE_LIMIT_WINDOW_SECONDS` (default 60), counted in memory per
 
 ## Realtime
 
-`GET /api/v1/bins/:binId/events` is a Server-Sent Events stream: `ready`, `request` (a request summary), `cleared`, `deleted`, `expired`. Browsers cannot attach an `Authorization` header to `EventSource`, so read it with `fetch`:
+`GET /api/v1/bins/:binId/events` is a Server-Sent Events stream: `ready`, `request` (a request summary), `cleared`, `deleted`, `expired`. `ready` carries `{ "binId", "heartbeatSeconds" }`; a `: ping` comment follows every `heartbeatSeconds`, so a client can treat three missed beats as a dead connection and reconnect.
+
+The stream is a live feed, not a log: nothing is replayed after a reconnect. Subscribe first, and when `ready` arrives list the requests (`GET .../requests`) to fill anything captured before the stream opened or while it was down. The dashboard and the CLI do exactly this on every `ready`. Browsers cannot attach an `Authorization` header to `EventSource`, so read it with `fetch`:
 
 ```js
 const res = await fetch(`${API}/api/v1/bins/${id}/events`, {
