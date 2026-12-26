@@ -97,6 +97,55 @@ Open the dashboard, click **Create a bin**, and send something to the URL it sho
 
 > Serving it from another host? Set `PUBLIC_BASE_URL`, `API_BASE_URL` and `POSTGRES_PASSWORD` (see [`.env.example`](.env.example)). The dashboard's API URL is baked in at build time, so rebuild after changing it.
 
+### Prebuilt images
+
+Every release publishes multi-arch images to GHCR — no clone needed, just this `compose.yml`:
+
+```yaml
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: requestbin
+      POSTGRES_PASSWORD: change-me
+      POSTGRES_DB: requestbin
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U requestbin -d requestbin']
+      interval: 5s
+      retries: 10
+
+  api:
+    image: ghcr.io/cloudblackhand/requestbin-api:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://requestbin:change-me@db:5432/requestbin
+    ports:
+      - '3001:3001'
+
+  web:
+    image: ghcr.io/cloudblackhand/requestbin-web:latest
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - '3000:3000'
+
+volumes:
+  db-data:
+```
+
+These images assume the API is reachable at `http://localhost:3001` from the browser (the URL is
+baked into the dashboard at build time); for a different public URL, build from source with the
+`NEXT_PUBLIC_API_BASE_URL` build argument.
+
 ### Local development
 
 Needs Node.js 22+ and pnpm (`corepack enable` picks up the pinned version). No database required: without `DATABASE_URL` the API keeps data in memory.
