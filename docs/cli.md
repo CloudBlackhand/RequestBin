@@ -29,7 +29,7 @@ requestbin replay latest --to http://localhost:3000/webhooks --method PUT -H "X-
 | `create`                         | Creates a bin and stores its management token locally         |
 | `listen [bin]`                   | Streams new requests live; `--forward` delivers each to a URL |
 | `requests [bin]`                 | Lists the latest requests (`--limit 1-100`)                   |
-| `inspect <id\|latest>`           | Prints one request: query, headers, body                      |
+| `inspect <id\|latest>`           | Prints one request: query, headers, body (multipart by part)  |
 | `replay <id\|latest> --to <url>` | Sends a captured request again and prints the response        |
 
 Every command that talks to a bin accepts `--bin <id>`, `--token <token>` and `--api <url>`. By default it uses the bin you created last, the saved token, and `REQUESTBIN_API_URL` or `http://localhost:3001`. `REQUESTBIN_TOKEN` also works. Add `--json` for machine-readable output (`listen --json` prints one JSON object per line).
