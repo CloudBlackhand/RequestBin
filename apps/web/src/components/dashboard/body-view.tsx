@@ -1,7 +1,8 @@
 'use client';
 
-import type { CapturedRequestBody } from '@requestbin/shared';
+import type { CapturedRequestBody, MultipartBody } from '@requestbin/shared';
 import { useMemo, useState } from 'react';
+import { formatBytes } from '@/lib/format';
 import { prettyJson, tokenizeJson, type TokenKind } from '@/lib/json-highlight';
 import { CopyButton } from '../ui';
 
@@ -63,10 +64,63 @@ export function JsonBlock({ raw, parsed }: { raw: string; parsed: unknown }) {
   );
 }
 
-type Tab = 'pretty' | 'form' | 'raw';
+type Tab = 'pretty' | 'form' | 'parts' | 'raw';
 
 export function parseForm(raw: string): [string, string][] {
   return [...new URLSearchParams(raw)];
+}
+
+export function PartsView({ multipart }: { multipart: MultipartBody }) {
+  if (multipart.parts.length === 0) {
+    return <p className="px-1 py-2 text-[13px] text-fg-muted">This multipart body has no parts.</p>;
+  }
+  return (
+    <div>
+      <ul className="space-y-2">
+        {multipart.parts.map((part, i) => (
+          <li key={i} className="overflow-hidden rounded-lg border border-line">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 bg-surface-2 px-3 py-2 text-[12.5px]">
+              <span className="font-mono font-semibold break-all">{part.name ?? '(no name)'}</span>
+              {part.filename !== null && (
+                <span className="rounded bg-accent-soft px-1.5 py-0.5 font-mono text-[11px] break-all text-accent">
+                  {part.filename || '(empty filename)'}
+                </span>
+              )}
+              {part.contentType && <span className="text-fg-muted">{part.contentType}</span>}
+              <span className="ml-auto text-fg-subtle">{formatBytes(part.sizeBytes)}</span>
+            </div>
+            <div className="p-2">
+              {part.text !== null ? (
+                part.text === '' ? (
+                  <p className="px-1.5 py-1 text-[13px] text-fg-subtle">(empty)</p>
+                ) : (
+                  <>
+                    <CodeBlock label={'Value of ' + (part.name ?? 'part ' + (i + 1))}>
+                      {part.text}
+                    </CodeBlock>
+                    {part.textTruncated && (
+                      <p className="mt-1.5 px-1 text-xs text-fg-muted">
+                        Showing the start of a larger value. The Raw tab has the full body.
+                      </p>
+                    )}
+                  </>
+                )
+              ) : (
+                <p className="px-1.5 py-1 text-[13px] text-fg-muted">
+                  Binary content, {formatBytes(part.sizeBytes)}. Not shown.
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {multipart.truncated && (
+        <p className="mt-2 text-xs text-fg-muted">
+          Showing the first {multipart.parts.length} parts.
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function BodyView({
@@ -82,9 +136,12 @@ export function BodyView({
     () => [
       ...(body.isJson ? [{ id: 'pretty' as const, label: 'Pretty' }] : []),
       ...(isForm ? [{ id: 'form' as const, label: 'Form' }] : []),
+      ...(body.multipart
+        ? [{ id: 'parts' as const, label: 'Parts (' + body.multipart.parts.length + ')' }]
+        : []),
       { id: 'raw' as const, label: 'Raw' },
     ],
-    [body.isJson, isForm],
+    [body.isJson, isForm, body.multipart],
   );
   const [tab, setTab] = useState<Tab>(tabs[0]!.id);
   const active = tabs.some((t) => t.id === tab) ? tab : tabs[0]!.id;
@@ -93,7 +150,17 @@ export function BodyView({
     return <p className="px-1 py-2 text-[13px] text-fg-muted">This request has no body.</p>;
   }
 
-  const copyText = active === 'pretty' ? prettyJson(body.raw, body.parsed) : body.raw;
+  const copyText =
+    active === 'pretty'
+      ? prettyJson(body.raw, body.parsed)
+      : active === 'parts' && body.multipart
+        ? body.multipart.parts
+            .map(
+              (p) =>
+                (p.name ?? '') + ': ' + (p.text ?? '(binary ' + formatBytes(p.sizeBytes) + ')'),
+            )
+            .join('\n')
+        : body.raw;
 
   return (
     <div>
@@ -119,13 +186,14 @@ export function BodyView({
         </div>
         <CopyButton text={copyText} label="Copy body" />
       </div>
-      {body.encoding === 'base64' && (
+      {active === 'raw' && body.encoding === 'base64' && (
         <p className="mb-2 rounded-md bg-warn-soft px-3 py-2 text-xs text-warn">
           Binary or non-UTF-8 content, shown as base64.
         </p>
       )}
       {active === 'pretty' && <JsonBlock raw={body.raw} parsed={body.parsed} />}
       {active === 'raw' && <CodeBlock label="Raw body">{body.raw}</CodeBlock>}
+      {active === 'parts' && body.multipart && <PartsView multipart={body.multipart} />}
       {active === 'form' && (
         <dl className="divide-y divide-line overflow-hidden rounded-lg border border-line">
           {parseForm(body.raw).map(([k, v], i) => (
