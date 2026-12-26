@@ -19,7 +19,14 @@ const detail = (over: Partial<CapturedRequestDetail> = {}): CapturedRequestDetai
   headersRedacted: false,
   contentType: 'application/json',
   userAgent: null,
-  body: { raw: '{"a":1}', encoding: 'utf8', parsed: { a: 1 }, isJson: true, sizeBytes: 7 },
+  body: {
+    raw: '{"a":1}',
+    encoding: 'utf8',
+    parsed: { a: 1 },
+    isJson: true,
+    sizeBytes: 7,
+    multipart: null,
+  },
   receivedAt: '2026-12-24T18:00:00.000Z',
   source: { ip: null },
   ...over,
@@ -49,7 +56,14 @@ describe('requestToCurl', () => {
         method: 'GET',
         query: {},
         headers: {},
-        body: { raw: '', encoding: 'utf8', parsed: null, isJson: false, sizeBytes: 0 },
+        body: {
+          raw: '',
+          encoding: 'utf8',
+          parsed: null,
+          isJson: false,
+          sizeBytes: 0,
+          multipart: null,
+        },
       }),
       CAPTURE_URL,
     );
@@ -65,7 +79,14 @@ describe('requestToCurl', () => {
     const out = requestToCurl(
       detail({
         headers: { 'x-note': [`it's`] },
-        body: { raw: `{"q":"it's"}`, encoding: 'utf8', parsed: null, isJson: false, sizeBytes: 12 },
+        body: {
+          raw: `{"q":"it's"}`,
+          encoding: 'utf8',
+          parsed: null,
+          isJson: false,
+          sizeBytes: 12,
+          multipart: null,
+        },
       }),
       CAPTURE_URL,
     );
@@ -82,7 +103,14 @@ describe('requestToCurl', () => {
     const out = requestToCurl(
       detail({
         headers: {},
-        body: { raw: 'AAEC', encoding: 'base64', parsed: null, isJson: false, sizeBytes: 3 },
+        body: {
+          raw: 'AAEC',
+          encoding: 'base64',
+          parsed: null,
+          isJson: false,
+          sizeBytes: 3,
+          multipart: null,
+        },
       }),
       CAPTURE_URL,
     );

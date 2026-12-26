@@ -42,6 +42,39 @@ export function describePlan(plan: ReplayPlan): string {
   return `${plan.method} ${plan.url}`;
 }
 
+function multipartText(io: Io, d: CapturedRequestDetail): string {
+  const { parts, truncated } = d.body.multipart!;
+  const lines = [
+    paint(
+      io,
+      'dim',
+      `multipart, ${parts.length} part${parts.length === 1 ? '' : 's'}${truncated ? ' shown' : ''}`,
+    ),
+  ];
+  parts.forEach((part, i) => {
+    const meta = [
+      part.filename && `file ${part.filename}`,
+      part.contentType,
+      formatBytes(part.sizeBytes),
+    ]
+      .filter(Boolean)
+      .join('  ');
+    lines.push(
+      `${paint(io, 'cyan', `[${i + 1}]`)} ${part.name ?? '(no name)'}  ${paint(io, 'dim', meta)}`,
+    );
+    const value =
+      part.text === null
+        ? paint(io, 'dim', '(binary, not shown)')
+        : part.text === ''
+          ? paint(io, 'dim', '(empty)')
+          : part.text;
+    lines.push(...value.split('\n').map((line) => `    ${line}`));
+    if (part.textTruncated)
+      lines.push(`    ${paint(io, 'dim', '… (cut, use --body-only for the full body)')}`);
+  });
+  return lines.join('\n');
+}
+
 function pretty(detail: CapturedRequestDetail): string {
   const { body } = detail;
   if (body.sizeBytes === 0) return '(no body)';
@@ -71,6 +104,6 @@ export function inspectText(io: Io, d: CapturedRequestDetail): string {
   for (const [k, vs] of Object.entries(d.headers).sort(([a], [b]) => a.localeCompare(b))) {
     for (const v of vs) lines.push(`  ${paint(io, 'dim', `${k}:`)} ${v}`);
   }
-  lines.push('', paint(io, 'bold', 'Body'), pretty(d));
+  lines.push('', paint(io, 'bold', 'Body'), d.body.multipart ? multipartText(io, d) : pretty(d));
   return lines.join('\n');
 }

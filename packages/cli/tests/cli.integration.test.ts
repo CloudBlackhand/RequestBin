@@ -19,6 +19,7 @@ interface Received {
   url: string;
   headers: http.IncomingHttpHeaders;
   body: string;
+  bytes: Buffer;
 }
 
 const freePort = () =>
@@ -91,6 +92,7 @@ beforeAll(async () => {
         url: req.url ?? '',
         headers: req.headers,
         body: Buffer.concat(chunks).toString(),
+        bytes: Buffer.concat(chunks),
       });
       setTimeout(() => {
         res.writeHead(targetStatus, { 'content-type': 'application/json' });
@@ -325,6 +327,65 @@ describe('requestbin replay', () => {
     expect((await run(['replay', 'latest', '--to', 'ftp://example.com'])).code).toBe(2);
     expect((await run(['replay', 'latest'])).code).toBe(2);
     expect(received).toHaveLength(0);
+  });
+});
+
+describe('multipart uploads', () => {
+  const boundary = 'rb-cli-boundary';
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x00, 0xff, 0xfe, 0x1a]);
+  const crlf = (...lines: string[]) => lines.join('\r\n');
+  const upload = Buffer.concat([
+    Buffer.from(
+      crlf(
+        `--${boundary}`,
+        'Content-Disposition: form-data; name="title"',
+        '',
+        'Quarterly report',
+        `--${boundary}`,
+        'Content-Disposition: form-data; name="file"; filename="chart.png"',
+        'Content-Type: image/png',
+        '',
+        '',
+      ),
+    ),
+    png,
+    Buffer.from(crlf('', `--${boundary}--`, '')),
+  ]);
+  const headers = { 'content-type': `multipart/form-data; boundary=${boundary}` };
+
+  it('shows the parts of an upload in inspect', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl, { headers, body: upload });
+    const res = await run(['inspect', 'latest']);
+    expect(res.out).toContain('multipart, 2 parts');
+    expect(res.out).toMatch(/\[1\] title\s+\d+ B/);
+    expect(res.out).toContain('    Quarterly report');
+    expect(res.out).toMatch(/\[2\] file\s+file chart\.png\s+image\/png\s+10 B/);
+    expect(res.out).toContain('(binary, not shown)');
+
+    const json = JSON.parse((await run(['inspect', 'latest', '--json'])).out);
+    expect(json.body.multipart.parts).toHaveLength(2);
+  });
+
+  it('replays an upload byte for byte, boundary included', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl, { headers, body: upload });
+    expect((await run(['replay', 'latest', '--to', targetUrl])).code).toBe(0);
+    const [got] = received as [Received];
+    expect(got.headers['content-type']).toBe(headers['content-type']);
+    expect(got.bytes.equals(upload)).toBe(true);
+  });
+
+  it('forwards an upload byte for byte with listen', async () => {
+    const bin = await createBin();
+    const session = start(['listen', '--forward', targetUrl]);
+    await waitFor(() => session.buffers.err.includes('Forwarding'), 'the listener');
+    await new Promise((r) => setTimeout(r, 300));
+    await send(bin.captureUrl, { headers, body: upload });
+    await waitFor(() => received.length === 1, 'the delivery');
+    session.abort();
+    await session.done;
+    expect(received[0]?.bytes.equals(upload)).toBe(true);
   });
 });
 

@@ -140,6 +140,32 @@ test('search filters the list and pause buffers new requests', async ({ page, re
   await expect(page.getByRole('button', { name: /PATCH/ })).toBeVisible();
 });
 
+test('multipart uploads show their parts and keep the raw body', async ({ page, request }) => {
+  const { captureUrl } = await createBinViaUi(page);
+  await send(request, captureUrl, {
+    method: 'POST',
+    multipart: {
+      title: 'Quarterly report',
+      file: {
+        name: 'chart.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe]),
+      },
+    },
+  });
+  await page.getByRole('button', { name: /POST/ }).click();
+
+  await expect(page.getByRole('tab', { name: 'Parts (2)', selected: true })).toBeVisible();
+  await expect(page.getByLabel('Value of title')).toHaveText('Quarterly report');
+  await expect(page.getByText('chart.png')).toBeVisible();
+  await expect(page.getByText('image/png')).toBeVisible();
+  await expect(page.getByText(/Binary content, 7 B/)).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Raw' }).click();
+  await expect(page.getByLabel('Raw body')).toBeVisible();
+  await expect(page.getByText(/shown as base64/)).toBeVisible();
+});
+
 test('copy buttons put the URL and curl command on the clipboard', async ({ page }) => {
   const { captureUrl } = await createBinViaUi(page);
   await page.getByRole('button', { name: 'Copy URL' }).click();

@@ -1,6 +1,12 @@
 import { redactHeaders } from '@requestbin/shared';
 import type { CapturedRequestDetail, RequestSummary } from '@requestbin/shared';
 import type { CapturedRequestRecord } from '../storage/types';
+import { boundaryFromContentType, parseMultipart } from './multipart';
+
+function multipartOf(r: CapturedRequestRecord) {
+  if (!boundaryFromContentType(r.contentType)) return null;
+  return parseMultipart(Buffer.from(r.bodyRaw, r.bodyEncoding), r.contentType);
+}
 
 export const toSummary = (r: CapturedRequestRecord): RequestSummary => ({
   id: r.id,
@@ -27,6 +33,7 @@ export const toDetail = (r: CapturedRequestRecord, redact: boolean): CapturedReq
     parsed: r.bodyParsedJson,
     isJson: r.bodyIsJson,
     sizeBytes: r.bodySizeBytes,
+    multipart: multipartOf(r),
   },
   receivedAt: r.receivedAt.toISOString(),
   source: { ip: r.sourceIp },
