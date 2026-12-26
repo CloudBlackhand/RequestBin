@@ -170,12 +170,31 @@ export interface RequestListResponse {
   nextCursor: string | null;
 }
 
+/** One part of a multipart body. Binary parts have no `text`; sizes are always in bytes. */
+export interface MultipartPart {
+  name: string | null;
+  filename: string | null;
+  contentType: string | null;
+  sizeBytes: number;
+  headers: Record<string, string>;
+  text: string | null;
+  textTruncated: boolean;
+}
+
+export interface MultipartBody {
+  parts: MultipartPart[];
+  /** True when the body held more parts than are listed. */
+  truncated: boolean;
+}
+
 export interface CapturedRequestBody {
   raw: string;
   encoding: 'utf8' | 'base64';
   parsed: unknown;
   isJson: boolean;
   sizeBytes: number;
+  /** The parts of a multipart body, or null when the body is not (valid) multipart. */
+  multipart: MultipartBody | null;
 }
 
 export interface CapturedRequestDetail {
