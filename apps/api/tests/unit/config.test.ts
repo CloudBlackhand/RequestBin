@@ -43,7 +43,57 @@ describe('database configuration', () => {
   });
 });
 
+describe('CORS_ALLOWED_ORIGINS', () => {
+  const origins = (value: string) =>
+    loadConfig({ CORS_ALLOWED_ORIGINS: value }).CORS_ALLOWED_ORIGINS;
+
+  it('defaults to the dashboard origin when unset or empty', () => {
+    expect(loadConfig({}).CORS_ALLOWED_ORIGINS).toBeUndefined();
+    expect(origins('')).toBeUndefined();
+  });
+
+  it('accepts several origins and ignores blanks around commas', () => {
+    expect(origins(' http://localhost:3000 , https://app.example.com ,')).toEqual([
+      'http://localhost:3000',
+      'https://app.example.com',
+    ]);
+  });
+
+  it('normalises a trailing slash and the case of the host, which would never match the Origin header', () => {
+    expect(origins('http://LocalHost:3000/, https://App.Example.com')).toEqual([
+      'http://localhost:3000',
+      'https://app.example.com',
+    ]);
+    expect(origins('https://app.example.com:443')).toEqual(['https://app.example.com']);
+  });
+
+  it.each([
+    ['a path', 'http://localhost:3000/app'],
+    ['a query', 'http://localhost:3000?x=1'],
+    ['a fragment', 'http://localhost:3000/#top'],
+    ['credentials', 'http://user:pw@localhost:3000'],
+    ['no scheme', 'localhost:3000'],
+    ['a scheme that is not http', 'ftp://localhost'],
+    ['a wildcard', '*'],
+    ['garbage', 'not a url'],
+  ])('rejects %s and names the offending value', (_name, value) => {
+    let message = '';
+    try {
+      origins(`http://ok.example.com,${value}`);
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toContain('CORS_ALLOWED_ORIGINS');
+    expect(message).toContain(value);
+  });
+});
+
 describe('limits configuration', () => {
+  it('caps what a stalled event-stream client may queue', () => {
+    expect(loadConfig({}).SSE_MAX_BUFFERED_BYTES).toBe(1_048_576);
+    expect(() => loadConfig({ SSE_MAX_BUFFERED_BYTES: '10' })).toThrow(/SSE_MAX_BUFFERED_BYTES/);
+  });
+
   it('gives uploads one minute by default and rejects a zero timeout', () => {
     expect(loadConfig({}).REQUEST_TIMEOUT_SECONDS).toBe(60);
     expect(() => loadConfig({ REQUEST_TIMEOUT_SECONDS: '0' })).toThrow(/REQUEST_TIMEOUT_SECONDS/);

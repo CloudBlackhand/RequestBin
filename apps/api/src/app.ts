@@ -167,6 +167,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     bus,
     clock,
     heartbeatMs: config.SSE_HEARTBEAT_SECONDS * 1000,
+    maxBufferedBytes: config.SSE_MAX_BUFFERED_BYTES,
     corsHeaders,
   });
   await app.register(captureRoutes, { config, bins, capture });
