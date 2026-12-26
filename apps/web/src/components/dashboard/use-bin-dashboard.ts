@@ -182,10 +182,13 @@ export function useBinDashboard(binId: string, paused: boolean) {
         } catch (err) {
           if (cancelled) return;
           if (err instanceof StreamError && (err.status === 401 || err.status === 410)) {
+            if (err.code === 'BIN_DELETED') markBinDeleted(binId);
             setPhase(
               err.status === 401
                 ? { kind: 'unauthorized', reason: 'invalid' }
-                : { kind: 'expired' },
+                : err.code === 'BIN_DELETED'
+                  ? { kind: 'deleted' }
+                  : { kind: 'expired' },
             );
             return;
           }
