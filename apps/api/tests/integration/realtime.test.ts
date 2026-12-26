@@ -63,7 +63,9 @@ describe('realtime stream', () => {
     const { bin, auth } = await createBin(ctx.app);
     const stream = await openStream(bin.id, auth);
     expect(stream.res.headers.get('content-type')).toContain('text/event-stream');
-    expect((await stream.next()).event).toBe('ready');
+    const readyEvent = await stream.next();
+    expect(readyEvent.event).toBe('ready');
+    expect(readyEvent.data).toEqual({ binId: bin.id, heartbeatSeconds: 1 });
 
     await fetch(`${baseUrl}/b/${bin.id}?x=1`, { method: 'POST', body: 'hello' });
     const evt = await stream.next();
