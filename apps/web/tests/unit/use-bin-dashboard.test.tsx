@@ -21,6 +21,7 @@ const meta = {
   createdAt: '2026-01-01T00:00:00.000Z',
   expiresAt: '2999-01-01T00:00:00.000Z',
   requestCount: 0,
+  response: null,
 };
 
 const flush = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));

@@ -170,6 +170,39 @@ test('copy as cURL rebuilds the captured request without secrets', async ({ page
   expect(await command()).not.toContain('sk_live_super_secret');
 });
 
+test('custom response: configure, receive it, then reset to the default', async ({
+  page,
+  request,
+}) => {
+  const { captureUrl } = await createBinViaUi(page);
+  await page.getByRole('button', { name: 'Custom response' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Custom response' });
+  await dialog.getByLabel('Status').fill('202');
+  await dialog.getByRole('button', { name: /Add header/ }).click();
+  await dialog.getByLabel('Header 1 name').fill('X-Demo');
+  await dialog.getByLabel('Header 1 value').fill('hello');
+  await dialog.getByLabel('Body').fill('{"queued":true}');
+  await dialog.getByRole('button', { name: 'Save response' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Custom response: 202' })).toBeVisible();
+
+  const custom = await request.post(captureUrl, { data: 'ping' });
+  expect(custom.status()).toBe(202);
+  expect(custom.headers()['x-demo']).toBe('hello');
+  expect(custom.headers()['content-security-policy']).toBe('sandbox');
+  expect(await custom.text()).toBe('{"queued":true}');
+  await expect(page.getByRole('button', { name: /POST/ })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Custom response: 202' }).click();
+  await expect(dialog.getByLabel('Body')).toHaveValue('{"queued":true}');
+  await dialog.getByRole('button', { name: 'Reset to default' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Custom response', exact: true })).toBeVisible();
+  const reset = await request.post(captureUrl, { data: 'ping' });
+  expect(reset.status()).toBe(200);
+  expect(await reset.json()).toMatchObject({ status: 'captured' });
+});
+
 test('clear and delete, with confirmation', async ({ page, request }) => {
   const { captureUrl } = await createBinViaUi(page);
   await send(request, captureUrl, { method: 'POST', data: 'x' });

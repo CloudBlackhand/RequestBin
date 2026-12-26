@@ -1,6 +1,11 @@
 'use client';
 
-import type { BinMetadata, RequestSummary } from '@requestbin/shared';
+import type {
+  BinMetadata,
+  BinResponse,
+  BinResponseInput,
+  RequestSummary,
+} from '@requestbin/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { mergeSummaries } from '@/lib/format';
@@ -220,6 +225,21 @@ export function useBinDashboard(binId: string, paused: boolean) {
     setBin((b) => (b ? { ...b, requestCount: 0 } : b));
   }, [binId, token]);
 
+  const saveResponse = useCallback(
+    async (input: BinResponseInput) => {
+      if (!token) return;
+      const response = await api.setResponse(binId, token, input);
+      setBin((b) => (b ? { ...b, response } : b));
+    },
+    [binId, token],
+  );
+
+  const resetResponse = useCallback(async () => {
+    if (!token) return;
+    await api.resetResponse(binId, token);
+    setBin((b) => (b ? { ...b, response: null as BinResponse | null } : b));
+  }, [binId, token]);
+
   const remove = useCallback(async () => {
     if (!token) return;
     await api.deleteBin(binId, token);
@@ -238,6 +258,8 @@ export function useBinDashboard(binId: string, paused: boolean) {
     loadingMore,
     loadMore,
     clear,
+    saveResponse,
+    resetResponse,
     remove,
     retry: () => setAttempt((n) => n + 1),
   };

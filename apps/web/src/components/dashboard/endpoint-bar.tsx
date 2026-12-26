@@ -1,6 +1,7 @@
 'use client';
 
-import { Terminal, Trash2, X } from 'lucide-react';
+import type { BinResponse } from '@requestbin/shared';
+import { SlidersHorizontal, Terminal, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { sampleCurl } from '@/lib/curl';
 import { Button, CopyButton } from '../ui';
@@ -9,12 +10,16 @@ export function EndpointBar({
   captureUrl,
   accessLink,
   requestCount,
+  response,
+  onEditResponse,
   onClear,
   onDelete,
 }: {
   captureUrl: string;
   accessLink: string;
   requestCount: number;
+  response: BinResponse | null;
+  onEditResponse: () => void;
   onClear: () => void;
   onDelete: () => void;
 }) {
@@ -44,6 +49,18 @@ export function EndpointBar({
         <div className="flex items-center gap-2">
           <Button onClick={() => setShowCurl((v) => !v)} aria-expanded={showCurl}>
             <Terminal className="size-3.5" aria-hidden /> curl
+          </Button>
+          <Button
+            onClick={onEditResponse}
+            aria-label={response ? `Custom response: ${response.status}` : 'Custom response'}
+          >
+            <SlidersHorizontal className="size-3.5" aria-hidden />
+            Response
+            {response && (
+              <span className="rounded bg-accent-soft px-1 font-mono text-[11px] text-accent">
+                {response.status}
+              </span>
+            )}
           </Button>
           <CopyButton text={accessLink} label="Access link" size="md" variant="secondary" />
           <Button onClick={onClear} disabled={requestCount === 0}>
