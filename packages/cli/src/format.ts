@@ -1,6 +1,6 @@
 import type { CapturedRequestDetail, RequestSummary } from '@requestbin/shared';
 import { paint, type Io } from './context';
-import type { ReplayOutcome, ReplayPlan } from './replay';
+import type { ReplayOutcome, ReplayPlan, ReplayResponse } from './replay';
 
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -33,9 +33,10 @@ export function statusColor(status: number): 'green' | 'yellow' | 'red' {
 export function outcomeLine(io: Io, outcome: ReplayOutcome): string {
   if (!outcome.ok)
     return `${paint(io, 'red', '✗')} ${outcome.error} ${paint(io, 'dim', `${outcome.durationMs} ms`)}`;
-  const { status, statusText, durationMs, body } = outcome.response;
+  const { status, statusText, durationMs, sizeBytes, bodyTruncated } = outcome.response;
   const code = paint(io, statusColor(status), `${status} ${statusText}`.trim());
-  return `${code} ${paint(io, 'dim', `${durationMs} ms · ${formatBytes(Buffer.byteLength(body))}`)}`;
+  const size = `${formatBytes(sizeBytes)}${bodyTruncated ? ' (truncated)' : ''}`;
+  return `${code} ${paint(io, 'dim', `${durationMs} ms · ${size}`)}`;
 }
 
 export function describePlan(plan: ReplayPlan): string {
@@ -105,5 +106,41 @@ export function inspectText(io: Io, d: CapturedRequestDetail): string {
     for (const v of vs) lines.push(`  ${paint(io, 'dim', `${k}:`)} ${v}`);
   }
   lines.push('', paint(io, 'bold', 'Body'), d.body.multipart ? multipartText(io, d) : pretty(d));
+  return lines.join('\n');
+}
+
+/** The response half of a replay, in the same section style as inspect. */
+export function replayResultText(io: Io, response: ReplayResponse): string {
+  const lines = ['', paint(io, 'bold', 'Response headers')];
+  const sorted = [...response.headers].sort(([a], [b]) => a.localeCompare(b));
+  if (!sorted.length) lines.push('  (none)');
+  for (const [name, value] of sorted) lines.push(`  ${paint(io, 'dim', `${name}:`)} ${value}`);
+
+  lines.push('', paint(io, 'bold', 'Response body'));
+  if (response.sizeBytes === 0) {
+    lines.push('(no body)');
+  } else if (response.bodyBinary) {
+    lines.push(`(binary, ${formatBytes(response.sizeBytes)}, not shown)`);
+  } else {
+    let text = response.body;
+    const trimmed = text.trimStart();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        text = JSON.stringify(JSON.parse(text), null, 2);
+      } catch {
+        // Not valid JSON after all: print it as it came.
+      }
+    }
+    lines.push(...text.split('\n'));
+    if (response.bodyTruncated) {
+      lines.push(
+        paint(
+          io,
+          'dim',
+          `… (truncated, only the first ${formatBytes(Buffer.byteLength(response.body))} shown)`,
+        ),
+      );
+    }
+  }
   return lines.join('\n');
 }

@@ -1,11 +1,9 @@
 import { parseArgs } from 'node:util';
 import { paint, parseDuration, UsageError, type Io } from '../context';
-import { describePlan, outcomeLine } from '../format';
+import { describePlan, outcomeLine, replayResultText } from '../format';
 import { planReplay, ReplayError, sendReplay, type ReplayOptions } from '../replay';
 import { COMMON_OPTIONS, resolveBin, resolveRequestId } from '../resolve';
 import type { BinStore } from '../store';
-
-const PREVIEW_CHARS = 800;
 
 export function parseHeaderFlags(flags: string[] = []): Record<string, string> {
   const headers: Record<string, string> = {};
@@ -76,11 +74,7 @@ export async function replay(args: string[], io: Io, store: BinStore): Promise<n
     );
   } else {
     io.stdout.write(`${paint(io, 'dim', '←')} ${outcomeLine(io, outcome)}\n`);
-    if (outcome.ok && outcome.response.body) {
-      const { body } = outcome.response;
-      const preview = body.length > PREVIEW_CHARS ? `${body.slice(0, PREVIEW_CHARS)}…` : body;
-      io.stdout.write(`\n${preview}\n`);
-    }
+    if (outcome.ok) io.stdout.write(`${replayResultText(io, outcome.response)}\n`);
   }
   if (!outcome.ok) return 1;
   return values.fail && outcome.response.status >= 400 ? 1 : 0;
