@@ -12,7 +12,7 @@ import {
   reconcileSummaries,
 } from '@/lib/format';
 import { prettyJson, tokenizeJson } from '@/lib/json-highlight';
-import { SseParser, toStreamEvent } from '@/lib/sse';
+import { SseParser, StreamError, toStreamEvent } from '@/lib/sse';
 import {
   forgetBin,
   getStoredBin,
@@ -193,6 +193,15 @@ describe('tokenizeJson', () => {
   it('pretty-prints parsed values and falls back to raw text', () => {
     expect(prettyJson('{"a":1}', { a: 1 })).toBe('{\n  "a": 1\n}');
     expect(prettyJson('raw', undefined)).toBe('raw');
+  });
+});
+
+describe('StreamError', () => {
+  it('keeps the status and the API error code', () => {
+    const err = new StreamError(410, 'BIN_DELETED');
+    expect(err.status).toBe(410);
+    expect(err.code).toBe('BIN_DELETED');
+    expect(new StreamError(502).code).toBeUndefined();
   });
 });
 

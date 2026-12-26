@@ -4,7 +4,7 @@ import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useBinDashboard } from '@/components/dashboard/use-bin-dashboard';
 import { api, ApiError } from '@/lib/api';
-import { readBinStream } from '@/lib/sse';
+import { readBinStream, StreamError } from '@/lib/sse';
 
 vi.mock('@/lib/api', async () => ({
   ...(await vi.importActual<Record<string, unknown>>('@/lib/api')),
@@ -184,6 +184,30 @@ describe('useBinDashboard reconnection', () => {
     await flush(0);
     await flush(1100);
     expect(result.current.phase).toEqual({ kind: 'unauthorized', reason: 'invalid' });
+  });
+
+  it.each([
+    ['BIN_DELETED', { kind: 'deleted' }],
+    ['BIN_EXPIRED', { kind: 'expired' }],
+  ])('tells a %s bin apart when the stream itself is refused with 410', async (code, phase) => {
+    vi.mocked(readBinStream).mockReset().mockRejectedValue(new StreamError(410, code));
+    vi.mocked(api.getBin).mockReset().mockResolvedValue(meta);
+    vi.mocked(api.listRequests).mockReset().mockResolvedValue({ items: [], nextCursor: null });
+    const { result } = renderHook(() => useBinDashboard('bin_x', false));
+    await flush(0);
+    expect(result.current.phase).toEqual(phase);
+  });
+
+  it('remembers a deleted bin so a reload keeps saying so', async () => {
+    vi.mocked(readBinStream).mockReset().mockRejectedValue(new StreamError(410, 'BIN_DELETED'));
+    vi.mocked(api.getBin).mockReset().mockResolvedValue(meta);
+    vi.mocked(api.listRequests).mockReset().mockResolvedValue({ items: [], nextCursor: null });
+    renderHook(() => useBinDashboard('bin_x', false));
+    await flush(0);
+    expect(JSON.parse(localStorage.getItem('requestbin:bins') ?? '[]')[0]).toMatchObject({
+      id: 'bin_x',
+      gone: 'deleted',
+    });
   });
 
   it('stops and reports when the bin has expired', async () => {
