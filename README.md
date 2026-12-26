@@ -172,6 +172,19 @@ Want a fuller tour? [`examples/send.sh`](examples/send.sh) sends JSON, text, for
 examples/send.sh http://localhost:3001/b/<BIN_ID>
 ```
 
+## Command line
+
+Create bins, tail requests and replay them to your own app without leaving the terminal. Everything is sent from your machine, so `localhost` targets work.
+
+```bash
+pnpm --filter @requestbin/cli build
+requestbin create --name stripe
+requestbin listen --forward http://localhost:3000/webhooks
+requestbin replay latest --to http://localhost:3000/webhooks
+```
+
+Credentials are never forwarded unless you ask. See [docs/cli.md](docs/cli.md) for every command and the safety rules.
+
 ## Recipes
 
 <details>
@@ -318,7 +331,8 @@ More detail and the reasoning behind each decision: [`docs/architecture.md`](doc
 ```text
 apps/api            Fastify API: bins, capture, requests, realtime, storage, db
 apps/web            Next.js dashboard
-packages/shared     API types, header redaction, input schemas
+packages/shared     API types, header redaction, input schemas, SSE parser
+packages/cli        The `requestbin` command line tool
 docs/               API guide, OpenAPI document, architecture notes, assets
 examples/           Sample payloads and scripts
 infra/docker/       Dockerfile (api and web targets)
@@ -336,7 +350,7 @@ infra/docker/       Dockerfile (api and web targets)
 - **Sensitive headers are masked** (`authorization`, `cookie`, API keys, CSRF tokens, ...) in API responses and the dashboard until you ask to reveal them.
 - **Inert rendering.** Captured data reaches the DOM only as text. The dashboard sends a Content-Security-Policy and denies framing.
 - **Quiet logs.** Request logs hold the method and route template only: never URLs, query strings, headers, bodies or tokens. A test enforces it.
-- **No SSRF surface.** There is no forwarding, replay or URL fetching, so RequestBin cannot be used as a proxy.
+- **No SSRF surface.** The server never fetches a URL on anyone's behalf. Replay and forwarding live in the CLI and run on the user's own machine.
 - **Limits everywhere.** Body size (`413`), header count and size (`431`), requests and bytes per bin, and rate limits per bin, IP and operation (`429`).
 
 Report vulnerabilities privately to the maintainer instead of opening a public issue.
@@ -403,7 +417,7 @@ No. Only its hash is stored. Keep the dashboard link; it contains the token. A b
 <details>
 <summary><b>Can I replay or forward a captured request?</b></summary>
 
-Not in v0.1, deliberately. It would turn the service into an outbound request proxy. Use **Copy as cURL** on a captured request in the dashboard and run it yourself.
+Not from the server, deliberately: that would turn the service into an outbound request proxy. Use the [command line tool](docs/cli.md) (`requestbin replay`, `requestbin listen --forward`), which sends from your own machine, or **Copy as cURL** in the dashboard.
 
 </details>
 
@@ -423,7 +437,7 @@ The data lives in PostgreSQL so that works, but realtime events and rate limits 
 
 ## Roadmap
 
-Not in v0.1, and not promised: user accounts and teams, request forwarding and replay, custom domains, multi-instance realtime and shared rate limits, exporting requests, signature-verification helpers for common providers.
+Not in v0.1, and not promised: user accounts and teams, server-side forwarding, custom domains, multi-instance realtime and shared rate limits, exporting requests, signature-verification helpers for common providers.
 
 ## Contributing
 

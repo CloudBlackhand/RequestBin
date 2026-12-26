@@ -29,7 +29,8 @@ apps/api            Fastify API (TypeScript)
   src/db                  Drizzle schema, client and migration runner
   drizzle/                generated SQL migrations
 apps/web            Next.js dashboard (App Router, Tailwind)
-packages/shared     API types, request-redaction helper, input schemas
+packages/shared     API types, request-redaction helper, input schemas, SSE parser
+packages/cli        The requestbin command line tool (create, listen, inspect, replay)
 docs/               API reference, OpenAPI document, this file
 infra/docker/       Dockerfile (api and web targets)
 ```
