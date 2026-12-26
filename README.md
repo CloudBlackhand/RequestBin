@@ -55,16 +55,16 @@ RequestBin is that place, and it is small enough to read in an afternoon.
 
 ## Features
 
-| Area             | What you get                                                                                                                                                    |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Capture**      | All 7 methods on `/b/:binId` and any sub-path. Binary bodies kept exactly (base64 when not UTF-8). CORS enabled on capture URLs so browsers can call them.      |
-| **Inspection**   | Method, path, query, headers, content type, size, source IP, timestamp. Body as **Pretty** (highlighted JSON), **Form** (decoded urlencoded) or **Raw**.        |
-| **Realtime**     | SSE stream with automatic reconnect. **Pause** buffers new arrivals and tells you how many are waiting.                                                         |
-| **Workflow**     | Filter by method or path, group by day, copy the URL, a ready-made `curl`, headers or body. Clear history or delete the bin (with confirmation).                |
-| **Lifecycle**    | TTL from 1 minute to 7 days (default 24 h). Expiry shown in the dashboard. Expired and deleted bins stop accepting requests and are purged by a background job. |
-| **Safety**       | Sensitive headers masked until you reveal them. Content rendered as text only, behind a CSP. Rate limits, body/header/count/bytes limits. Secrets never logged. |
-| **Self-hosting** | PostgreSQL with auto-applied migrations (or in-memory for a quick try). Docker Compose. OpenAPI document kept in sync with the routes by a test.                |
-| **Dashboard UX** | Light and dark themes, responsive layout (list first on phones), empty, loading, error, expired, deleted and no-access states, recent bins on the home page.    |
+| Area             | What you get                                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Capture**      | All 7 methods on `/b/:binId` and any sub-path. Binary bodies kept exactly (base64 when not UTF-8). CORS enabled on capture URLs so browsers can call them.                                                          |
+| **Inspection**   | Method, path, query, headers, content type, size, source IP, timestamp. Body as **Pretty** (highlighted JSON), **Form** (decoded urlencoded) or **Raw**.                                                            |
+| **Realtime**     | SSE stream with automatic reconnect. **Pause** buffers new arrivals and tells you how many are waiting.                                                                                                             |
+| **Workflow**     | Filter by method or path, group by day, copy the URL, a ready-made `curl`, headers or body, or any captured request as a `curl` command to replay it yourself. Clear history or delete the bin (with confirmation). |
+| **Lifecycle**    | TTL from 1 minute to 7 days (default 24 h). Expiry shown in the dashboard. Expired and deleted bins stop accepting requests and are purged by a background job.                                                     |
+| **Safety**       | Sensitive headers masked until you reveal them. Content rendered as text only, behind a CSP. Rate limits, body/header/count/bytes limits. Secrets never logged.                                                     |
+| **Self-hosting** | PostgreSQL with auto-applied migrations (or in-memory for a quick try). Docker Compose. OpenAPI document kept in sync with the routes by a test.                                                                    |
+| **Dashboard UX** | Light and dark themes, responsive layout (list first on phones), empty, loading, error, expired, deleted and no-access states, recent bins on the home page.                                                        |
 
 <details>
 <summary><b>More screenshots</b> (dark theme, home page)</summary>
@@ -401,7 +401,7 @@ No. Only its hash is stored. Keep the dashboard link; it contains the token. A b
 <details>
 <summary><b>Can I replay or forward a captured request?</b></summary>
 
-Not in v0.1, deliberately. It would turn the service into an outbound request proxy. Copy the generated `curl` from the dashboard and run it yourself.
+Not in v0.1, deliberately. It would turn the service into an outbound request proxy. Use **Copy as cURL** on a captured request in the dashboard and run it yourself.
 
 </details>
 
