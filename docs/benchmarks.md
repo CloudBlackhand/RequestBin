@@ -65,14 +65,40 @@ Fan-out scales linearly with subscribers and holds up well: half a million event
 millisecond latencies. Capture throughput is bounded by the event loop doing the write, the
 fan-out publish and two log lines per request — all on one thread, as designed.
 
-### CI runner — PostgreSQL 17
+### CI runner — PostgreSQL 17 vs in-memory
 
-GitHub Actions `ubuntu-latest`, PostgreSQL 17 (service container), Node 22. The Benchmarks
-workflow publishes the markdown reports to the job summary of every run; the tables here are
-copied over whenever a run represents the current state of `main`.
+GitHub Actions `ubuntu-latest` (AMD EPYC 9V74, 4 cores, 16 GiB RAM), PostgreSQL 17 service
+container, Node 22.24, commit `b663448`. December 2026.
 
-One PostgreSQL-specific caveat: writes to the same bin serialize on an advisory lock, so the
-capture numbers measure a single bin's write path, not table-level parallelism across bins.
+In-memory store, same runner for comparison:
+
+| Body   | Connections | Requests | Req/s (avg) |  p50 | p97.5 |  p99 |  max | Failed |
+| ------ | ----------: | -------: | ----------: | ---: | ----: | ---: | ---: | -----: |
+| 1 KiB  |          50 |   57,937 |       5,268 | 9.00 |  15.0 | 18.0 | 33.0 |      0 |
+| 64 KiB |          50 |   18,024 |       1,639 | 27.0 |  55.0 | 73.0 |  132 |      0 |
+
+PostgreSQL 17:
+
+| Body   | Connections | Requests | Req/s (avg) | p50 | p97.5 | p99 | max | Failed |
+| ------ | ----------: | -------: | ----------: | --: | ----: | --: | --: | -----: |
+| 1 KiB  |          50 |    1,940 |         176 | 220 |   678 | 803 | 904 |      0 |
+| 64 KiB |          50 |    1,330 |         133 | 361 |   624 | 638 | 682 |      0 |
+
+| Store    | Subscribers | Events sent |        Deliveries | Loss |  p50 | p97.5 |  p99 |  max | Streams dropped |
+| -------- | ----------: | ----------: | ----------------: | ---: | ---: | ----: | ---: | ---: | --------------: |
+| memory   |         100 |         200 |   20,000 / 20,000 |   0% | 2.00 |  4.00 | 5.00 | 11.0 |               0 |
+| memory   |         500 |         200 | 100,000 / 100,000 |   0% | 8.00 |  15.0 | 16.0 | 18.0 |               0 |
+| postgres |         100 |         200 |   20,000 / 20,000 |   0% | 11.0 |  28.0 | 41.0 | 67.0 |               0 |
+| postgres |         500 |         200 | 100,000 / 100,000 |   0% | 19.0 |   117 |  167 |  222 |               0 |
+
+The capture gap is structural, not a regression: writes to the same bin serialize on a
+transaction-scoped advisory lock (that is what keeps the request and byte caps exact under
+concurrency), so one hot bin's throughput is bounded by a single write's round trips, durable
+commit included — about 5-6 ms on the CI container, or ~170 captures per second, with the 50
+connections queuing behind the lock. This bounds one hot bin, not the instance: independent bins
+take different locks and write in parallel. The fan-out latencies under PostgreSQL include that
+same queue, because `receivedAt` is stamped before the write; even so, every one of the 120,000
+deliveries arrived, none of the streams dropped.
 
 ## Reproducing
 
