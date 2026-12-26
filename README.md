@@ -353,7 +353,7 @@ infra/docker/       Dockerfile (api and web targets)
 - **No SSRF surface.** The server never fetches a URL on anyone's behalf. Replay and forwarding live in the CLI and run on the user's own machine.
 - **Limits everywhere.** Body size (`413`), header count and size (`431`), requests and bytes per bin, and rate limits per bin, IP and operation (`429`).
 
-Report vulnerabilities privately to the maintainer instead of opening a public issue.
+Report vulnerabilities privately through a [security advisory](https://github.com/CloudBlackhand/RequestBin/security/advisories/new) — never in a public issue. See [SECURITY.md](SECURITY.md).
 
 ## Configuration
 

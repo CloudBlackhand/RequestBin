@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest an improvement or a new capability
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        RequestBin is intentionally small — read the scope note in
+        [CONTRIBUTING.md](https://github.com/CloudBlackhand/RequestBin/blob/main/CONTRIBUTING.md)
+        first. A good request explains the problem before the solution.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve for you?
+      description: What are you trying to do, and how do you work around it today?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like to see
+      description: The behavior you imagine. Sketches and examples welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Other tools or shapes you ruled out, and why.
