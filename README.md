@@ -376,6 +376,7 @@ Everything is an environment variable, validated at startup. The API refuses to 
 | `DEFAULT_BIN_TTL_SECONDS`, `MAX_BIN_TTL_SECONDS`    | `86400`, `604800`        | Bin lifetime                                                                 |
 | `MAX_REQUESTS_PER_BIN`, `MAX_BIN_BYTES`             | `100`, `10485760`        | Retention per bin; oldest requests are dropped first                         |
 | `MAX_REQUEST_BODY_BYTES`                            | `1048576`                | Larger bodies get `413` and are not stored                                   |
+| `REQUEST_TIMEOUT_SECONDS`                           | `60`                     | Time a sender has to deliver a complete request (`408` after that)           |
 | `MAX_HEADER_BYTES`, `MAX_HEADER_COUNT`              | `16384`, `100`           | Header limits (`431`)                                                        |
 | `RATE_LIMIT_*`                                      | see `.env.example`       | Per-bin, per-IP, bin-creation and management limits; `429` + `Retry-After`   |
 | `TRUST_PROXY`                                       | `false`                  | Trust `X-Forwarded-For` (only behind a proxy you control)                    |
