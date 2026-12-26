@@ -3,6 +3,7 @@
 import { REDACTED_VALUE, type CapturedRequestDetail } from '@requestbin/shared';
 import { AlertTriangle, Eye, EyeOff, Lock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { requestToCurl } from '@/lib/curl';
 import { formatBytes, formatDateTime, formatRelative } from '@/lib/format';
 import { Button, CopyButton, MethodBadge, Skeleton } from '../ui';
 import { BodyView } from './body-view';
@@ -80,10 +81,12 @@ function Meta({ label, children }: { label: string; children: ReactNode }) {
 
 function DetailBody({
   detail,
+  captureUrl,
   reveal,
   onToggleReveal,
 }: {
   detail: CapturedRequestDetail;
+  captureUrl: string;
   reveal: boolean;
   onToggleReveal: () => void;
 }) {
@@ -101,6 +104,7 @@ function DetailBody({
           <p className="min-w-0 flex-1 font-mono text-[13px] leading-6 font-medium break-all">
             {detail.path}
           </p>
+          <CopyButton text={() => requestToCurl(detail, captureUrl)} label="Copy as cURL" />
           <CopyButton text={detail.path} label="Copy path" iconOnly variant="ghost" />
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
@@ -180,11 +184,13 @@ function DetailBody({
 
 export function RequestDetail({
   state,
+  captureUrl,
   reveal,
   onToggleReveal,
   onRetry,
 }: {
   state: DetailState;
+  captureUrl: string;
   reveal: boolean;
   onToggleReveal: () => void;
   onRetry: () => void;
@@ -211,5 +217,12 @@ export function RequestDetail({
       </div>
     );
   }
-  return <DetailBody detail={state.detail} reveal={reveal} onToggleReveal={onToggleReveal} />;
+  return (
+    <DetailBody
+      detail={state.detail}
+      captureUrl={captureUrl}
+      reveal={reveal}
+      onToggleReveal={onToggleReveal}
+    />
+  );
 }

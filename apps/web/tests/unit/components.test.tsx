@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 import type { CapturedRequestDetail, RequestSummary } from '@requestbin/shared';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BodyView } from '@/components/dashboard/body-view';
 import { RequestDetail } from '@/components/dashboard/request-detail';
 import { RequestList } from '@/components/dashboard/request-list';
 
 afterEach(cleanup);
+
+const CAPTURE_URL = 'http://api.test:3001/b/bin_x';
 
 const HOSTILE =
   '<img src=x onerror="window.__pwned=1"><script>window.__pwned=1</script><b>bold</b>';
@@ -63,6 +65,7 @@ describe('captured content is rendered inertly', () => {
   it('renders HTML in headers, query values and paths as text', () => {
     const { container } = render(
       <RequestDetail
+        captureUrl={CAPTURE_URL}
         state={{
           status: 'ready',
           detail: detail({
@@ -130,9 +133,32 @@ describe('BodyView', () => {
 });
 
 describe('RequestDetail', () => {
+  it('copies the request as a cURL command without leaking redacted headers', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(
+      <RequestDetail
+        captureUrl={CAPTURE_URL}
+        state={{ status: 'ready', detail: detail() }}
+        reveal={false}
+        onToggleReveal={() => undefined}
+        onRetry={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Copy as cURL/ }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+    const command = writeText.mock.calls[0]![0] as string;
+    expect(command).toContain(
+      `curl -X POST 'http://api.test:3001/b/bin_x?source=local&tag=a&tag=b'`,
+    );
+    expect(command).toContain(`-H 'authorization: [REDACTED]'`);
+    expect(command).toContain(`--data-raw '{"a":1}'`);
+  });
+
   it('masks sensitive headers and never renders their values', () => {
     const { container } = render(
       <RequestDetail
+        captureUrl={CAPTURE_URL}
         state={{ status: 'ready', detail: detail() }}
         reveal={false}
         onToggleReveal={() => undefined}
@@ -149,6 +175,7 @@ describe('RequestDetail', () => {
     const onToggle = vi.fn();
     render(
       <RequestDetail
+        captureUrl={CAPTURE_URL}
         state={{
           status: 'ready',
           detail: detail({ headers: { authorization: ['Bearer secret'] }, headersRedacted: false }),
@@ -167,6 +194,7 @@ describe('RequestDetail', () => {
   it('preserves repeated query values and header order grouping', () => {
     render(
       <RequestDetail
+        captureUrl={CAPTURE_URL}
         state={{ status: 'ready', detail: detail() }}
         reveal={false}
         onToggleReveal={() => undefined}
@@ -182,6 +210,7 @@ describe('RequestDetail', () => {
     const onRetry = vi.fn();
     const { rerender } = render(
       <RequestDetail
+        captureUrl={CAPTURE_URL}
         state={{ status: 'loading' }}
         reveal={false}
         onToggleReveal={() => undefined}
@@ -191,6 +220,7 @@ describe('RequestDetail', () => {
     expect(screen.getByLabelText('Loading request')).toBeTruthy();
     rerender(
       <RequestDetail
+        captureUrl={CAPTURE_URL}
         state={{ status: 'error', message: 'Boom' }}
         reveal={false}
         onToggleReveal={() => undefined}

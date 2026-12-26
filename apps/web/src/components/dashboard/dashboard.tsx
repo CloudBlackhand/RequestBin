@@ -217,6 +217,7 @@ export function Dashboard({ binId }: { binId: string }) {
                 </button>
                 <RequestDetail
                   state={detail}
+                  captureUrl={bin.captureUrl}
                   reveal={reveal}
                   onToggleReveal={() => setReveal((v) => !v)}
                   onRetry={() => setDetailRetry((n) => n + 1)}

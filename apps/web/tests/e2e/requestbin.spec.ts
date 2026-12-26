@@ -153,6 +153,23 @@ test('copy buttons put the URL and curl command on the clipboard', async ({ page
     .toContain(`curl -X POST '${captureUrl}?source=local'`);
 });
 
+test('copy as cURL rebuilds the captured request without secrets', async ({ page, request }) => {
+  const { captureUrl } = await createBinViaUi(page);
+  await send(request, `${captureUrl}/hooks/stripe?source=e2e`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer sk_live_super_secret' },
+    data: { event: 'payment.succeeded' },
+  });
+  await page.getByRole('button', { name: /POST/ }).click();
+  await page.getByRole('button', { name: 'Copy as cURL' }).click();
+
+  const command = () => page.evaluate(() => navigator.clipboard.readText());
+  await expect.poll(command).toContain(`curl -X POST '${captureUrl}/hooks/stripe?source=e2e'`);
+  await expect.poll(command).toContain(`-H 'content-type: application/json'`);
+  await expect.poll(command).toContain(`--data-raw '{"event":"payment.succeeded"}'`);
+  expect(await command()).not.toContain('sk_live_super_secret');
+});
+
 test('clear and delete, with confirmation', async ({ page, request }) => {
   const { captureUrl } = await createBinViaUi(page);
   await send(request, captureUrl, { method: 'POST', data: 'x' });
