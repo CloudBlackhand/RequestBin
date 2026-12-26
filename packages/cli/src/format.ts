@@ -1,0 +1,76 @@
+import type { CapturedRequestDetail, RequestSummary } from '@requestbin/shared';
+import { paint, type Io } from './context';
+import type { ReplayOutcome, ReplayPlan } from './replay';
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/** The part of the path after `/b/<binId>`, which is what the sender actually chose. */
+export const subPath = (path: string, binId: string): string => {
+  const prefix = `/b/${binId}`;
+  return (path.startsWith(prefix) ? path.slice(prefix.length) : path) || '/';
+};
+
+const clock = (iso: string) => new Date(iso).toISOString().slice(11, 19);
+
+export function requestLine(io: Io, binId: string, r: RequestSummary): string {
+  const method = paint(io, 'cyan', r.method.padEnd(7));
+  const meta = paint(
+    io,
+    'dim',
+    `${formatBytes(r.sizeBytes)}${r.contentType ? `  ${r.contentType}` : ''}`,
+  );
+  return `${paint(io, 'dim', clock(r.receivedAt))}  ${method} ${subPath(r.path, binId)}  ${meta}`;
+}
+
+export function statusColor(status: number): 'green' | 'yellow' | 'red' {
+  return status < 300 ? 'green' : status < 400 ? 'yellow' : 'red';
+}
+
+export function outcomeLine(io: Io, outcome: ReplayOutcome): string {
+  if (!outcome.ok)
+    return `${paint(io, 'red', '✗')} ${outcome.error} ${paint(io, 'dim', `${outcome.durationMs} ms`)}`;
+  const { status, statusText, durationMs, body } = outcome.response;
+  const code = paint(io, statusColor(status), `${status} ${statusText}`.trim());
+  return `${code} ${paint(io, 'dim', `${durationMs} ms · ${formatBytes(Buffer.byteLength(body))}`)}`;
+}
+
+export function describePlan(plan: ReplayPlan): string {
+  return `${plan.method} ${plan.url}`;
+}
+
+function pretty(detail: CapturedRequestDetail): string {
+  const { body } = detail;
+  if (body.sizeBytes === 0) return '(no body)';
+  if (body.encoding === 'base64')
+    return `(binary, ${formatBytes(body.sizeBytes)}, base64)\n${body.raw}`;
+  return body.isJson ? JSON.stringify(body.parsed, null, 2) : body.raw;
+}
+
+export function inspectText(io: Io, d: CapturedRequestDetail): string {
+  const lines = [
+    `${paint(io, 'bold', `${d.method} ${subPath(d.path, d.binId)}`)}  ${paint(io, 'dim', d.id)}`,
+    paint(
+      io,
+      'dim',
+      `${d.receivedAt}${d.source.ip ? `  from ${d.source.ip}` : ''}  ${formatBytes(d.body.sizeBytes)}`,
+    ),
+  ];
+  const query = Object.entries(d.query);
+  if (query.length) {
+    lines.push('', paint(io, 'bold', 'Query'));
+    for (const [k, vs] of query) for (const v of vs) lines.push(`  ${k} = ${v}`);
+  }
+  lines.push(
+    '',
+    paint(io, 'bold', d.headersRedacted ? 'Headers (sensitive values hidden)' : 'Headers'),
+  );
+  for (const [k, vs] of Object.entries(d.headers).sort(([a], [b]) => a.localeCompare(b))) {
+    for (const v of vs) lines.push(`  ${paint(io, 'dim', `${k}:`)} ${v}`);
+  }
+  lines.push('', paint(io, 'bold', 'Body'), pretty(d));
+  return lines.join('\n');
+}
