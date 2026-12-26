@@ -19,7 +19,14 @@ const detail = (over: Partial<CapturedRequestDetail> = {}): CapturedRequestDetai
   headersRedacted: false,
   contentType: 'application/json',
   userAgent: null,
-  body: { raw: '{"a":1}', encoding: 'utf8', parsed: { a: 1 }, isJson: true, sizeBytes: 7 },
+  body: {
+    raw: '{"a":1}',
+    encoding: 'utf8',
+    parsed: { a: 1 },
+    isJson: true,
+    sizeBytes: 7,
+    multipart: null,
+  },
   receivedAt: '2026-12-24T18:00:00.000Z',
   source: { ip: null },
   ...over,
@@ -100,7 +107,14 @@ describe('planReplay', () => {
 
   it('decodes base64 bodies back to the original bytes', () => {
     const p = plan({
-      body: { raw: 'AAEC', encoding: 'base64', parsed: null, isJson: false, sizeBytes: 3 },
+      body: {
+        raw: 'AAEC',
+        encoding: 'base64',
+        parsed: null,
+        isJson: false,
+        sizeBytes: 3,
+        multipart: null,
+      },
     });
     expect([...(p.body ?? [])]).toEqual([0, 1, 2]);
   });
