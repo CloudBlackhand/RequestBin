@@ -15,6 +15,7 @@
     "format:check": "prettier --check .",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
+    "rb": "node packages/cli/dist/cli.js",
     "test:e2e": "pnpm --filter @requestbin/web test:e2e"
   },
   "devDependencies": {

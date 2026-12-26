@@ -1,0 +1,29 @@
+{
+  "name": "@requestbin/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Command line companion for RequestBin: create bins, tail requests, inspect and replay them.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "requestbin": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@requestbin/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsup": "^8.5.1",
+    "tsx": "^4.23.16",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2"
+  },
+  "files": [
+    "dist"
+  ]
+}

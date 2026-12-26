@@ -1,0 +1,481 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import http from 'node:http';
+import net from 'node:net';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { main } from '../src/cli';
+import type { Io } from '../src/context';
+
+const apiEntry = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../../apps/api/src/server.ts',
+);
+
+interface Received {
+  method: string;
+  url: string;
+  headers: http.IncomingHttpHeaders;
+  body: string;
+}
+
+const freePort = () =>
+  new Promise<number>((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address() as net.AddressInfo;
+      server.close(() => resolve(port));
+    });
+  });
+
+async function waitFor<T>(
+  probe: () => T | undefined | false,
+  what: string,
+  ms = 15_000,
+): Promise<T> {
+  const deadline = Date.now() + ms;
+  for (;;) {
+    const value = probe();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 25));
+  }
+}
+
+let api: ChildProcess;
+let apiUrl: string;
+let home: string;
+let targetServer: http.Server;
+let targetUrl: string;
+let received: Received[] = [];
+let targetStatus = 201;
+let targetDelayMs = 0;
+
+beforeAll(async () => {
+  const apiPort = await freePort();
+  apiUrl = `http://127.0.0.1:${apiPort}`;
+  const inherited = { ...process.env };
+  delete inherited.DATABASE_URL;
+  api = spawn(process.execPath, ['--import', 'tsx', apiEntry], {
+    env: {
+      ...inherited,
+      NODE_ENV: 'development',
+      PORT: String(apiPort),
+      HOST: '127.0.0.1',
+      API_BASE_URL: apiUrl,
+      PUBLIC_BASE_URL: 'http://127.0.0.1:3100',
+      RATE_LIMIT_ENABLED: 'false',
+    },
+    stdio: 'ignore',
+  });
+  let up = false;
+  const deadline = Date.now() + 30_000;
+  while (!up && Date.now() < deadline) {
+    up = await fetch(`${apiUrl}/health`).then(
+      (r) => r.ok,
+      () => false,
+    );
+    if (!up) await new Promise((r) => setTimeout(r, 100));
+  }
+  if (!up) throw new Error('The test API did not start');
+
+  targetServer = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      received.push({
+        method: req.method ?? '',
+        url: req.url ?? '',
+        headers: req.headers,
+        body: Buffer.concat(chunks).toString(),
+      });
+      setTimeout(() => {
+        res.writeHead(targetStatus, { 'content-type': 'application/json' });
+        res.end('{"ok":true}');
+      }, targetDelayMs);
+    });
+  });
+  await new Promise<void>((resolve) => targetServer.listen(0, '127.0.0.1', resolve));
+  targetUrl = `http://127.0.0.1:${(targetServer.address() as net.AddressInfo).port}`;
+});
+
+afterAll(async () => {
+  api?.kill();
+  targetServer?.closeAllConnections();
+  await new Promise((r) => targetServer?.close(r));
+});
+
+beforeEach(async () => {
+  home = await mkdtemp(path.join(os.tmpdir(), 'rb-cli-'));
+  received = [];
+  targetStatus = 201;
+  targetDelayMs = 0;
+  return () => rm(home, { recursive: true, force: true });
+});
+
+interface Run {
+  code: number;
+  out: string;
+  err: string;
+}
+
+function makeIo(signal: AbortSignal, env: NodeJS.ProcessEnv = {}) {
+  const buffers = { out: '', err: '' };
+  const io: Io = {
+    stdout: { write: (c) => (buffers.out += c) },
+    stderr: { write: (c) => (buffers.err += c) },
+    env: { REQUESTBIN_HOME: home, REQUESTBIN_API_URL: apiUrl, ...env },
+    signal,
+    color: false,
+  };
+  return { io, buffers };
+}
+
+async function run(args: string[], env: NodeJS.ProcessEnv = {}): Promise<Run> {
+  const { io, buffers } = makeIo(new AbortController().signal, env);
+  const code = await main(args, io);
+  return { code, ...buffers };
+}
+
+/** Starts a long-running command; abort() stops it like Ctrl+C. */
+function start(args: string[]) {
+  const abort = new AbortController();
+  const { io, buffers } = makeIo(abort.signal);
+  const done = main(args, io);
+  return { abort: () => abort.abort(), done, buffers };
+}
+
+async function createBin() {
+  const { out } = await run(['create', '--json']);
+  return JSON.parse(out) as { id: string; captureUrl: string; managementToken: string };
+}
+
+const send = (url: string, init: RequestInit = {}) => fetch(url, { method: 'POST', ...init });
+
+describe('requestbin create', () => {
+  it('creates a bin, prints its links and remembers the token', async () => {
+    const res = await run(['create', '--name', 'cli test', '--ttl', '30m']);
+    expect(res.code).toBe(0);
+    expect(res.out).toContain('Bin created');
+    expect(res.out).toMatch(/Capture URL\s+http:\/\/127\.0\.0\.1:\d+\/b\/bin_/);
+    expect(res.out).toContain('requestbin listen');
+
+    const empty = await run(['requests']);
+    expect(empty).toMatchObject({ code: 0, out: 'No requests captured yet.\n' });
+  });
+
+  it('rejects an unusable ttl without calling the server', async () => {
+    const res = await run(['create', '--ttl', 'soon']);
+    expect(res.code).toBe(2);
+    expect(res.err).toContain('Invalid ttl');
+  });
+
+  it('saves the token with owner-only permissions', async () => {
+    await createBin();
+    const { stat } = await import('node:fs/promises');
+    const mode = (await stat(path.join(home, 'bins.json'))).mode & 0o777;
+    if (process.platform !== 'win32') expect(mode).toBe(0o600);
+  });
+});
+
+describe('requestbin requests / inspect', () => {
+  it('lists and inspects captured requests, hiding credentials by default', async () => {
+    const bin = await createBin();
+    await send(`${bin.captureUrl}/hooks/stripe?source=cli`, {
+      headers: { 'content-type': 'application/json', authorization: 'Bearer sk_live_secret' },
+      body: '{"event":"payment.succeeded"}',
+    });
+
+    const list = await run(['requests']);
+    expect(list.out).toContain('POST');
+    expect(list.out).toContain('/hooks/stripe');
+
+    const hidden = await run(['inspect', 'latest']);
+    expect(hidden.code).toBe(0);
+    expect(hidden.out).toContain('"event": "payment.succeeded"');
+    expect(hidden.out).toContain('source = cli');
+    expect(hidden.out).toContain('[REDACTED]');
+    expect(hidden.out).not.toContain('sk_live_secret');
+
+    const revealed = await run(['inspect', 'latest', '--reveal']);
+    expect(revealed.out).toContain('Bearer sk_live_secret');
+
+    const json = JSON.parse((await run(['inspect', 'latest', '--json'])).out);
+    expect(json.body.parsed).toEqual({ event: 'payment.succeeded' });
+
+    const body = await run(['inspect', 'latest', '--body-only']);
+    expect(body.out).toBe('{"event":"payment.succeeded"}');
+  });
+
+  it('reports an unknown request id and a missing bin clearly', async () => {
+    await createBin();
+    const missing = await run(['inspect', 'req_nope']);
+    expect(missing.code).toBe(1);
+    expect(missing.err).toContain('Request not found');
+
+    const none = await run(['inspect', 'latest'], { REQUESTBIN_HOME: path.join(home, 'empty') });
+    expect(none.code).toBe(2);
+    expect(none.err).toContain('No bin selected');
+  });
+});
+
+describe('requestbin replay', () => {
+  it('sends the captured request to the target without credentials', async () => {
+    const bin = await createBin();
+    await send(`${bin.captureUrl}/hooks/stripe?source=cli&tag=a&tag=b`, {
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Bearer sk_live_secret',
+        'x-trace': 'abc',
+      },
+      body: '{"amount":4990}',
+    });
+
+    const res = await run(['replay', 'latest', '--to', `${targetUrl}/inbox`]);
+    expect(res.code).toBe(0);
+    expect(res.out).toContain('201');
+    expect(res.out).toContain('{"ok":true}');
+    expect(res.err).toContain('authorization');
+
+    expect(received).toHaveLength(1);
+    const [got] = received as [Received];
+    expect(got.method).toBe('POST');
+    expect(got.url).toBe('/inbox/hooks/stripe?source=cli&tag=a&tag=b');
+    expect(got.body).toBe('{"amount":4990}');
+    expect(got.headers['content-type']).toBe('application/json');
+    expect(got.headers['x-trace']).toBe('abc');
+    expect(got.headers.authorization).toBeUndefined();
+    expect(got.headers['x-requestbin-replay']).toMatch(/^req_/);
+  });
+
+  it('sends credentials only with --include-sensitive', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl, { headers: { authorization: 'Bearer sk_live_secret' }, body: 'x' });
+    await run(['replay', 'latest', '--to', targetUrl, '--include-sensitive']);
+    expect(received[0]?.headers.authorization).toBe('Bearer sk_live_secret');
+  });
+
+  it('lets the user override method, headers, body and path', async () => {
+    const bin = await createBin();
+    await send(`${bin.captureUrl}/ignored?x=1`, { body: 'original' });
+    await run([
+      'replay',
+      'latest',
+      '--to',
+      `${targetUrl}/fixed`,
+      '--exact',
+      '--method',
+      'put',
+      '-H',
+      'X-Env: staging',
+      '--data',
+      'edited',
+    ]);
+    const [got] = received as [Received];
+    expect([got.method, got.url, got.body, got.headers['x-env']]).toEqual([
+      'PUT',
+      '/fixed',
+      'edited',
+      'staging',
+    ]);
+  });
+
+  it('exits non-zero when the target cannot be reached', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl);
+    const dead = await freePort();
+    const res = await run(['replay', 'latest', '--to', `http://127.0.0.1:${dead}`]);
+    expect(res.code).toBe(1);
+    expect(res.out).toContain('Could not connect');
+  });
+
+  it('times out slow targets', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl);
+    targetDelayMs = 1500;
+    const res = await run(['replay', 'latest', '--to', targetUrl, '--timeout', '200ms']);
+    expect(res.code).toBe(1);
+    expect(res.out).toContain('Timed out after 200 ms');
+  });
+
+  it('fails on HTTP errors only with --fail', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl);
+    targetStatus = 500;
+    expect((await run(['replay', 'latest', '--to', targetUrl])).code).toBe(0);
+    expect((await run(['replay', 'latest', '--to', targetUrl, '--fail'])).code).toBe(1);
+  });
+
+  it('does not follow redirects', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl);
+    targetStatus = 302;
+    const res = await run(['replay', 'latest', '--to', targetUrl]);
+    expect(res.out).toContain('302');
+    expect(received).toHaveLength(1);
+  });
+
+  it('refuses the bin itself, bad schemes and missing flags', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl);
+    expect((await run(['replay', 'latest', '--to', bin.captureUrl])).err).toMatch(/loop/i);
+    expect((await run(['replay', 'latest', '--to', 'ftp://example.com'])).code).toBe(2);
+    expect((await run(['replay', 'latest'])).code).toBe(2);
+    expect(received).toHaveLength(0);
+  });
+});
+
+describe('requestbin listen', () => {
+  it('prints new requests live and ignores what was already there', async () => {
+    const bin = await createBin();
+    await send(`${bin.captureUrl}/before`, { body: 'old' });
+
+    const session = start(['listen']);
+    await waitFor(() => session.buffers.err.includes('Listening'), 'the listener');
+    await new Promise((r) => setTimeout(r, 300));
+    await send(`${bin.captureUrl}/after`, { body: 'new' });
+    await waitFor(() => session.buffers.out.includes('/after'), 'the live request');
+    session.abort();
+
+    expect(await session.done).toBe(0);
+    expect(session.buffers.out).not.toContain('/before');
+  });
+
+  it('forwards each request to a local app and shows the result', async () => {
+    const bin = await createBin();
+    await send(`${bin.captureUrl}/history`, { body: 'old' });
+
+    const session = start(['listen', '--forward', `${targetUrl}/hook`]);
+    await waitFor(() => session.buffers.err.includes('Forwarding'), 'the listener');
+    await new Promise((r) => setTimeout(r, 300));
+
+    await send(`${bin.captureUrl}/one?n=1`, {
+      body: '{"n":1}',
+      headers: { 'content-type': 'application/json' },
+    });
+    await send(`${bin.captureUrl}/two`, {
+      body: 'two',
+      headers: { authorization: 'Bearer sk_live_secret' },
+    });
+    await waitFor(() => received.length >= 2, 'both deliveries');
+    await waitFor(
+      () => session.buffers.out.includes('/two') && /201/.test(session.buffers.out),
+      'the output',
+    );
+    session.abort();
+
+    expect(await session.done).toBe(0);
+    expect(received.map((r) => r.url)).toEqual(['/hook/one?n=1', '/hook/two']);
+    expect(received[0]?.body).toBe('{"n":1}');
+    expect(received[1]?.headers.authorization).toBeUndefined();
+    expect(session.buffers.err).toContain('authorization');
+    expect(session.buffers.out).toContain('201 ');
+  });
+
+  it('does not forward a request that is already a replay, so bins cannot ping-pong', async () => {
+    const bin = await createBin();
+    const session = start(['listen', '--forward', targetUrl]);
+    await waitFor(() => session.buffers.err.includes('Forwarding'), 'the listener');
+    await new Promise((r) => setTimeout(r, 300));
+
+    await send(bin.captureUrl, {
+      body: 'echo',
+      headers: { 'x-requestbin-replay': 'req_elsewhere' },
+    });
+    await waitFor(() => session.buffers.out.includes('already a replay'), 'the skip notice');
+    session.abort();
+    await session.done;
+    expect(received).toHaveLength(0);
+  });
+
+  it('refuses to forward to the bin itself', async () => {
+    const bin = await createBin();
+    const res = await run(['listen', '--forward', bin.captureUrl]);
+    expect(res.code).toBe(2);
+    expect(res.err).toMatch(/loop/i);
+  });
+
+  it('keeps going when the local app is down', async () => {
+    const bin = await createBin();
+    const dead = await freePort();
+    const session = start(['listen', '--forward', `http://127.0.0.1:${dead}`]);
+    await waitFor(() => session.buffers.err.includes('Forwarding'), 'the listener');
+    await new Promise((r) => setTimeout(r, 300));
+    await send(`${bin.captureUrl}/a`);
+    await send(`${bin.captureUrl}/b`);
+    await waitFor(
+      () =>
+        session.buffers.out.includes('/b') &&
+        session.buffers.out.split('Could not connect').length > 2,
+      'both failures',
+    );
+    session.abort();
+    expect(await session.done).toBe(0);
+  });
+
+  it('emits one JSON object per request with --json', async () => {
+    const bin = await createBin();
+    const session = start(['listen', '--json']);
+    await waitFor(() => session.buffers.err === '' && true, 'start');
+    await new Promise((r) => setTimeout(r, 600));
+    await send(`${bin.captureUrl}/j`, { body: 'x' });
+    await waitFor(() => session.buffers.out.includes('"/b/'), 'the json line');
+    session.abort();
+    await session.done;
+    const lines = session.buffers.out
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ type: 'request', request: { method: 'POST' } });
+  });
+
+  it('stops by itself when the bin is deleted', async () => {
+    const bin = await createBin();
+    const session = start(['listen']);
+    await waitFor(() => session.buffers.err.includes('Listening'), 'the listener');
+    await new Promise((r) => setTimeout(r, 300));
+    await fetch(`${apiUrl}/api/v1/bins/${bin.id}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${bin.managementToken}` },
+    });
+    const code = await Promise.race([
+      session.done,
+      new Promise<string>((r) => setTimeout(() => r(JSON.stringify(session.buffers)), 5000)),
+    ]);
+    expect(code).toBe(0);
+    expect(session.buffers.err).toContain('Bin deleted');
+  });
+
+  it('fails fast on a bad token', async () => {
+    const bin = await createBin();
+    const res = await run(['listen', bin.id, '--token', 'mgt_wrong']);
+    expect(res.code).toBe(1);
+    expect(res.err).toContain('Check the bin id and token');
+  });
+});
+
+describe('requestbin (general)', () => {
+  it('prints help and the version', async () => {
+    expect((await run(['--help'])).out).toContain('Usage: requestbin');
+    expect((await run(['--version'])).out).toMatch(/^\d+\.\d+\.\d+\n$/);
+    expect((await run([])).code).toBe(2);
+  });
+
+  it('rejects unknown commands and unknown flags', async () => {
+    expect((await run(['explode'])).code).toBe(2);
+    const res = await run(['create', '--nope']);
+    expect(res.code).toBe(2);
+    expect(res.err).toContain('--nope');
+  });
+
+  it('explains a server that cannot be reached', async () => {
+    const dead = await freePort();
+    const res = await run(['create'], { REQUESTBIN_API_URL: `http://127.0.0.1:${dead}` });
+    expect(res.code).toBe(1);
+    expect(res.err).toContain('Could not reach');
+  });
+});
