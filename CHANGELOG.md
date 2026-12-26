@@ -6,6 +6,33 @@ All notable changes to RequestBin are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
+The first published release. The `v0.1.0` tag was created prematurely during initial development
+and never published — v0.1.1 supersedes it, includes everything catalogued under 0.1.0 below and
+adds the work that landed after that tag:
+
+### Added
+
+- **The `requestbin` CLI** — create bins, listen live, inspect and replay requests (#13).
+- **Multipart/form-data parsing** with a parts view in the dashboard and in `requestbin inspect` (#15).
+- **Per-bin custom capture responses** — status, headers, body and delay, editable in the dashboard (#11).
+- **Copy as cURL** in the request detail (#10).
+- **Tombstones** for expired and deleted bins: owners keep seeing 410 instead of a bare 404.
+- **A gap-free, self-healing live stream**: shared watchdogged SSE reader, heartbeat announced in
+  the `ready` event, full resynchronization on reconnect, and server-side eviction of slow consumers (#19, #21).
+- **Capture hardening**: stalled senders are cut off on a configurable timeout, bins are looked up
+  before the body is read, retention serializes per bin (#20, #21).
+- **PostgreSQL hardening**: pool error handling, bounded connection and query times (#20).
+- **The repeatable capture/fan-out benchmark** with numbers published in `docs/benchmarks.md` and
+  a smoke run enforced in CI (#29, #30).
+- **Community health files**: SECURITY.md, CODE_OF_CONDUCT.md, issue and pull request templates,
+  and private vulnerability reporting (#31).
+- **Architecture decision records** in `docs/adr/` (#32).
+- **This changelog** (#33) and the release pipeline below.
+- **Published container images**: multi-arch (amd64/arm64) `ghcr.io` images for the API and the
+  dashboard, built and pushed on every published release (#34, #35).
+
 ## [0.1.0] - 2026-12-26
 
 The first release: a local-first webhook development environment — capture, inspect and replay
@@ -40,5 +67,6 @@ HTTP requests, self-hosted in one small monorepo.
   `docs/benchmarks.md`, OpenAPI documentation enforced by a test, and CI that runs everything
   plus a Docker Compose smoke test on every change.
 
-[unreleased]: https://github.com/CloudBlackhand/RequestBin/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/CloudBlackhand/RequestBin/releases/tag/v0.1.0
+[unreleased]: https://github.com/CloudBlackhand/RequestBin/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/CloudBlackhand/RequestBin/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/CloudBlackhand/RequestBin/tree/v0.1.0
