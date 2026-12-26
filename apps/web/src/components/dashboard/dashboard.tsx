@@ -9,6 +9,7 @@ import { formatRemaining } from '@/lib/format';
 import { ConfirmDialog, CopyButton, Logo, Skeleton, ThemeToggle } from '../ui';
 import { EndpointBar } from './endpoint-bar';
 import { RequestDetail } from './request-detail';
+import { ResponseDialog } from './response-dialog';
 import { RequestList } from './request-list';
 import { DeletedState, ErrorState, ExpiredState, FullPageState, UnauthorizedState } from './states';
 import { useBinDashboard, type Connection } from './use-bin-dashboard';
@@ -93,6 +94,7 @@ export function Dashboard({ binId }: { binId: string }) {
   const [reveal, setReveal] = useState(false);
   const [detailRetry, setDetailRetry] = useState(0);
   const [confirm, setConfirm] = useState<'clear' | 'delete' | null>(null);
+  const [responseOpen, setResponseOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -178,6 +180,8 @@ export function Dashboard({ binId }: { binId: string }) {
         captureUrl={bin.captureUrl}
         accessLink={accessLink}
         requestCount={d.items.length}
+        response={bin.response}
+        onEditResponse={() => setResponseOpen(true)}
         onClear={() => setConfirm('clear')}
         onDelete={() => setConfirm('delete')}
       />
@@ -255,6 +259,15 @@ export function Dashboard({ binId }: { binId: string }) {
         onCancel={() => setConfirm(null)}
         onConfirm={() => runAction('delete')}
       />
+      {responseOpen && (
+        <ResponseDialog
+          open
+          current={bin.response}
+          onSave={d.saveResponse}
+          onReset={d.resetResponse}
+          onClose={() => setResponseOpen(false)}
+        />
+      )}
       {actionError && (
         <div
           role="alert"
