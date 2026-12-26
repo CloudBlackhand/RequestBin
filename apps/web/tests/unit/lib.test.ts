@@ -9,6 +9,7 @@ import {
   groupByDay,
   matchesSearch,
   mergeSummaries,
+  reconcileSummaries,
 } from '@/lib/format';
 import { prettyJson, tokenizeJson } from '@/lib/json-highlight';
 import { SseParser, toStreamEvent } from '@/lib/sse';
@@ -100,6 +101,49 @@ describe('format helpers', () => {
     );
     expect(merged.map((m) => m.id)).toEqual(['req_c', 'req_b', 'req_a']);
     expect(merged[1]?.sizeBytes).toBe(10);
+  });
+});
+
+describe('reconcileSummaries', () => {
+  const ids = (list: RequestSummary[]) => list.map((r) => r.id);
+  const items = (...names: string[]) => names.map((n) => summary('req_' + n));
+
+  it('drops items inside the fetched range that the server no longer has', () => {
+    const result = reconcileSummaries(items('e', 'd', 'c', 'b'), items('e', 'c'), true);
+    expect(ids(result)).toEqual(['req_e', 'req_c', 'req_b']);
+  });
+
+  it('clears everything when the whole bin is now empty', () => {
+    expect(reconcileSummaries(items('c', 'b', 'a'), [], false)).toEqual([]);
+  });
+
+  it('treats a complete page as the whole truth, including older items', () => {
+    const result = reconcileSummaries(items('c', 'b', 'a'), items('c'), false);
+    expect(ids(result)).toEqual(['req_c']);
+  });
+
+  it('keeps older items it cannot speak for when the page is not the whole bin', () => {
+    const result = reconcileSummaries(items('z', 'y', 'b', 'a'), items('z', 'y'), true);
+    expect(ids(result)).toEqual(['req_z', 'req_y', 'req_b', 'req_a']);
+  });
+
+  it('adds what arrived while the stream was not connected', () => {
+    const result = reconcileSummaries(items('b', 'a'), items('d', 'c', 'b', 'a'), false);
+    expect(ids(result)).toEqual(['req_d', 'req_c', 'req_b', 'req_a']);
+  });
+
+  it('keeps items newer than the page and ids seen live while it loaded', () => {
+    expect(ids(reconcileSummaries(items('z', 'b'), items('c', 'b'), false))).toEqual([
+      'req_z',
+      'req_c',
+      'req_b',
+    ]);
+    expect(ids(reconcileSummaries(items('a'), [], false, new Set(['req_a'])))).toEqual(['req_a']);
+  });
+
+  it('refreshes the data of items that are still there', () => {
+    const result = reconcileSummaries(items('a'), [summary('req_a', { sizeBytes: 99 })], false);
+    expect(result[0]?.sizeBytes).toBe(99);
   });
 });
 

@@ -54,7 +54,7 @@ export async function sseRoutes(app: FastifyInstance, opts: SseRoutesOptions) {
     timer.unref();
 
     res.write('retry: 3000\n\n');
-    send('ready', { binId: bin.id });
+    send('ready', { binId: bin.id, heartbeatSeconds: heartbeatMs / 1000 });
     req.raw.on('close', end);
   });
 }

@@ -1,6 +1,6 @@
 import {
-  SseParser,
-  toStreamEvent,
+  openEventStream,
+  pumpEventStream,
   type BinMetadata,
   type CapturedRequestDetail,
   type CreateBinResponse,
@@ -24,7 +24,10 @@ export class ApiError extends Error {
 }
 
 export class ApiClient {
-  constructor(readonly baseUrl: string) {}
+  constructor(
+    readonly baseUrl: string,
+    private readonly connectTimeoutMs = 30_000,
+  ) {}
 
   private async call<T>(
     path: string,
@@ -91,10 +94,12 @@ export class ApiClient {
     onEvent: (event: StreamEvent) => void,
     signal: AbortSignal,
   ): Promise<void> {
-    const res = await fetch(`${this.baseUrl}/api/v1/bins/${binId}/events`, {
-      headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' },
+    const res = await openEventStream(
+      `${this.baseUrl}/api/v1/bins/${binId}/events`,
+      { headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' } },
       signal,
-    });
+      this.connectTimeoutMs,
+    );
     if (!res.ok || !res.body) {
       const body: unknown = await res.json().catch(() => null);
       const err = (body as { error?: { code?: string; message?: string } } | null)?.error;
@@ -104,23 +109,6 @@ export class ApiClient {
         err?.message ?? `Stream failed (${res.status}).`,
       );
     }
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    const parser = new SseParser();
-    // Aborting the fetch alone can leave a pending read() hanging, so cancel the reader explicitly.
-    const stop = () => void reader.cancel().catch(() => undefined);
-    signal.addEventListener('abort', stop, { once: true });
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) return;
-        for (const message of parser.push(decoder.decode(value, { stream: true }))) {
-          const event = toStreamEvent(message);
-          if (event) onEvent(event);
-        }
-      }
-    } finally {
-      signal.removeEventListener('abort', stop);
-    }
+    await pumpEventStream(res.body, onEvent, signal);
   }
 }

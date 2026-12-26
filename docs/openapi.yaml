@@ -211,7 +211,7 @@ paths:
         A long-lived `text/event-stream`. Browsers cannot send an `Authorization` header with `EventSource`,
         so use `fetch` and read the stream.
 
-        Events: `ready` (stream is open), `request` (data is a request summary), `cleared`, `deleted` and `expired`
+        Events: `ready` (stream is open; data holds `binId` and `heartbeatSeconds`, the interval of the `: ping` comments),  `request` (data is a request summary), `cleared`, `deleted` and `expired`
         (the last two end the stream). Comment lines (`: ping`) are keep-alives.
         Events are delivered in-process, so this requires a single API instance.
       responses:
