@@ -1,3 +1,4 @@
+import type { BinResponse } from '@requestbin/shared';
 import type {
   BinRecord,
   BinStore,
@@ -18,6 +19,11 @@ export class InMemoryStore implements BinStore {
   async getBin(id: string) {
     const bin = this.bins.get(id);
     return bin ? { ...bin } : null;
+  }
+
+  async setBinResponse(id: string, response: BinResponse | null) {
+    const bin = this.bins.get(id);
+    if (bin) bin.response = response;
   }
 
   async markBinDeleted(id: string, at: Date) {

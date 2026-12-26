@@ -87,6 +87,47 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/bins/{binId}/response:
+    parameters:
+      - $ref: '#/components/parameters/BinId'
+    put:
+      tags: [Bins]
+      summary: Set a custom capture response
+      operationId: setBinResponse
+      description: |
+        Makes the capture URL answer with this status, headers and body instead of the default `200 {"status":"captured"}`. The request is always recorded first; `delayMs` only postpones the reply.
+
+        Every custom response is sent with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, so HTML served by a bin cannot run scripts. Without a `content-type` header the response is `text/plain`.
+
+        Not allowed as response headers: `set-cookie`, `location`, `content-security-policy`, `strict-transport-security`, `x-content-type-options`, any `access-control-*`, and connection-level headers such as `content-length`, `transfer-encoding` and `connection`.
+      security: [{ managementToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BinResponse'
+      responses:
+        '200':
+          description: The stored configuration, with header names lowercased.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BinResponse'
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Bins]
+      summary: Restore the default capture response
+      operationId: resetBinResponse
+      security: [{ managementToken: [] }]
+      responses:
+        '204': { description: The bin answers with the default response again. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/bins/{binId}/requests:
     parameters:
       - $ref: '#/components/parameters/BinId'
@@ -344,7 +385,7 @@ components:
         expiresAt: { type: string, format: date-time }
     BinMetadata:
       type: object
-      required: [id, name, captureUrl, createdAt, expiresAt, requestCount]
+      required: [id, name, captureUrl, createdAt, expiresAt, requestCount, response]
       properties:
         id: { type: string }
         name: { type: string, nullable: true }
@@ -352,6 +393,26 @@ components:
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         requestCount: { type: integer }
+        response:
+          nullable: true
+          description: The custom capture response, or `null` when the bin uses the default.
+          allOf:
+            - $ref: '#/components/schemas/BinResponse'
+    BinResponse:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: integer, minimum: 200, maximum: 599 }
+        headers:
+          type: object
+          maxProperties: 20
+          additionalProperties: { type: string, maxLength: 1024 }
+          description: Printable ASCII values only. Names are case-insensitive and stored lowercased.
+        body:
+          type: string
+          description: At most 65536 bytes of UTF-8. Must be empty for 204 and 304.
+        delayMs: { type: integer, minimum: 0, maximum: 10000, default: 0 }
     RequestSummary:
       type: object
       required: [id, method, path, contentType, sizeBytes, receivedAt]

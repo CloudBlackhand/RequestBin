@@ -36,6 +36,98 @@ export const createBinInputSchema = z.object({
 });
 export type CreateBinInput = z.infer<typeof createBinInputSchema>;
 
+export const RESPONSE_LIMITS = {
+  maxBodyBytes: 64 * 1024,
+  maxDelayMs: 10_000,
+  maxHeaders: 20,
+  maxHeaderValueLength: 1024,
+} as const;
+
+/** Headers the server owns or that would let a bin act outside its sandbox. */
+const FORBIDDEN_RESPONSE_HEADERS: ReadonlySet<string> = new Set([
+  'set-cookie',
+  'set-cookie2',
+  'location',
+  'content-length',
+  'transfer-encoding',
+  'connection',
+  'keep-alive',
+  'upgrade',
+  'te',
+  'trailer',
+  'proxy-authenticate',
+  'host',
+  'date',
+  'server',
+  'content-security-policy',
+  'content-security-policy-report-only',
+  'x-content-type-options',
+  'strict-transport-security',
+]);
+
+export const isForbiddenResponseHeader = (name: string): boolean => {
+  const lower = name.toLowerCase();
+  return FORBIDDEN_RESPONSE_HEADERS.has(lower) || lower.startsWith('access-control-');
+};
+
+const HEADER_NAME = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const HEADER_VALUE = /^[\t\x20-\x7e]*$/;
+// jsonb rejects NUL and unpaired surrogates, so they never reach storage.
+const NUL = String.fromCharCode(0);
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+export const binResponseSchema = z
+  .object({
+    status: z.number().int().min(200).max(599),
+    headers: z.record(z.string(), z.string()).default({}),
+    body: z.string().default(''),
+    delayMs: z.number().int().min(0).max(RESPONSE_LIMITS.maxDelayMs).default(0),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    const fail = (message: string, path: (string | number)[]) =>
+      ctx.addIssue({ code: 'custom', message, path });
+
+    const names = Object.keys(value.headers);
+    if (names.length > RESPONSE_LIMITS.maxHeaders) {
+      fail(`at most ${RESPONSE_LIMITS.maxHeaders} headers are allowed`, ['headers']);
+    }
+    const seen = new Set<string>();
+    for (const name of names) {
+      const lower = name.toLowerCase();
+      if (!HEADER_NAME.test(name)) fail('invalid header name', ['headers', name]);
+      else if (isForbiddenResponseHeader(name)) fail('header is not allowed', ['headers', name]);
+      else if (seen.has(lower))
+        fail('duplicate header (names are case-insensitive)', ['headers', name]);
+      seen.add(lower);
+      const header = value.headers[name]!;
+      if (!HEADER_VALUE.test(header) || header.length > RESPONSE_LIMITS.maxHeaderValueLength) {
+        fail(
+          `value must be printable ASCII, at most ${RESPONSE_LIMITS.maxHeaderValueLength} characters`,
+          ['headers', name],
+        );
+      }
+    }
+
+    if (new TextEncoder().encode(value.body).length > RESPONSE_LIMITS.maxBodyBytes) {
+      fail(`body must not exceed ${RESPONSE_LIMITS.maxBodyBytes} bytes`, ['body']);
+    }
+    if (value.body.includes(NUL) || LONE_SURROGATE.test(value.body)) {
+      fail('body must not contain NUL characters or unpaired surrogates', ['body']);
+    }
+    if ((value.status === 204 || value.status === 304) && value.body !== '') {
+      fail(`status ${value.status} cannot have a body`, ['body']);
+    }
+  })
+  .transform((value) => ({
+    ...value,
+    headers: Object.fromEntries(
+      Object.entries(value.headers).map(([name, header]) => [name.toLowerCase(), header]),
+    ),
+  }));
+export type BinResponse = z.output<typeof binResponseSchema>;
+export type BinResponseInput = z.input<typeof binResponseSchema>;
+
 export const listRequestsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().min(1).max(200).optional(),
@@ -58,6 +150,8 @@ export interface BinMetadata {
   createdAt: string;
   expiresAt: string;
   requestCount: number;
+  /** Custom capture response, or null when the bin answers with the default. */
+  response: BinResponse | null;
 }
 
 export interface RequestSummary {

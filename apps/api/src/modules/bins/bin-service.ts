@@ -1,3 +1,4 @@
+import type { BinResponse } from '@requestbin/shared';
 import type { Config } from '../../config';
 import { errors } from '../../lib/errors';
 import {
@@ -42,6 +43,7 @@ export class BinService {
       createdAt: now,
       expiresAt: new Date(now.getTime() + ttl * 1000),
       deletedAt: null,
+      response: null,
     };
     await this.store.createBin(bin);
     return { bin, token };
@@ -64,6 +66,10 @@ export class BinService {
     if (bin.deletedAt) throw errors.binDeleted();
     if (bin.expiresAt <= this.clock()) throw errors.binExpired();
     return bin;
+  }
+
+  async setResponse(binId: string, response: BinResponse | null) {
+    await this.store.setBinResponse(binId, response);
   }
 
   async delete(binId: string) {
