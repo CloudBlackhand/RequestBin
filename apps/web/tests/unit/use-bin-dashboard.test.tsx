@@ -1,0 +1,75 @@
+// @vitest-environment jsdom
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useBinDashboard } from '@/components/dashboard/use-bin-dashboard';
+import { api, ApiError } from '@/lib/api';
+import { readBinStream } from '@/lib/sse';
+
+vi.mock('@/lib/api', async () => ({
+  ...(await vi.importActual<Record<string, unknown>>('@/lib/api')),
+  api: { getBin: vi.fn(), listRequests: vi.fn() },
+}));
+vi.mock('@/lib/sse', async () => ({
+  ...(await vi.importActual<Record<string, unknown>>('@/lib/sse')),
+  readBinStream: vi.fn(),
+}));
+
+const meta = {
+  id: 'bin_x',
+  name: null,
+  captureUrl: 'http://api/b/bin_x',
+  createdAt: '2026-01-01T00:00:00.000Z',
+  expiresAt: '2999-01-01T00:00:00.000Z',
+  requestCount: 0,
+};
+
+const flush = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  window.location.hash = '#token=mgt_test';
+  vi.mocked(api.getBin).mockReset().mockResolvedValueOnce(meta);
+  vi.mocked(api.listRequests).mockReset().mockResolvedValueOnce({ items: [], nextCursor: null });
+  vi.mocked(readBinStream)
+    .mockReset()
+    .mockResolvedValueOnce(undefined)
+    .mockReturnValue(new Promise(() => undefined));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe('useBinDashboard reconnection', () => {
+  it.each([
+    ['server error', 503],
+    ['rate limit', 429],
+  ])('keeps retrying after a transient %s while reconnecting', async (_name, status) => {
+    vi.mocked(api.getBin).mockRejectedValue(new ApiError(status, 'UNKNOWN', 'try later'));
+    const { result } = renderHook(() => useBinDashboard('bin_x', false));
+    await flush(0);
+    expect(result.current.phase.kind).toBe('ready');
+
+    await flush(1100);
+    expect(result.current.phase.kind).toBe('ready');
+    expect(readBinStream).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops and reports when the token is no longer accepted', async () => {
+    vi.mocked(api.getBin).mockRejectedValue(new ApiError(401, 'UNAUTHORIZED', 'nope'));
+    const { result } = renderHook(() => useBinDashboard('bin_x', false));
+    await flush(0);
+    await flush(1100);
+    expect(result.current.phase).toEqual({ kind: 'unauthorized', reason: 'invalid' });
+  });
+
+  it('stops and reports when the bin has expired', async () => {
+    vi.mocked(api.getBin).mockRejectedValue(new ApiError(410, 'BIN_EXPIRED', 'gone'));
+    const { result } = renderHook(() => useBinDashboard('bin_x', false));
+    await flush(0);
+    await flush(1100);
+    expect(result.current.phase).toEqual({ kind: 'expired' });
+  });
+});

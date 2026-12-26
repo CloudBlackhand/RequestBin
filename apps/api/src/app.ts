@@ -66,7 +66,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   );
   const corsHeaders = (origin: string | undefined): Record<string, string> =>
     origin && allowedOrigins.has(origin)
-      ? { 'access-control-allow-origin': origin, vary: 'Origin' }
+      ? {
+          'access-control-allow-origin': origin,
+          'access-control-expose-headers': 'retry-after',
+          vary: 'Origin',
+        }
       : { vary: 'Origin' };
 
   app.addHook('onRequest', async (req, reply) => {

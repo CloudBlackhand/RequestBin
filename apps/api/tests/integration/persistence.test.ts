@@ -51,6 +51,36 @@ describe('persistence and retention', () => {
     await ctx.app.close();
   });
 
+  it('keeps expired and deleted bins as tombstones during the grace period', async () => {
+    const ctx = await createTestApp();
+    const gone = await createBin(ctx.app);
+    const expiring = await createBin(ctx.app, { ttlSeconds: 60 });
+    await ctx.app.inject({
+      method: 'DELETE',
+      url: `/api/v1/bins/${gone.bin.id}`,
+      headers: gone.auth,
+    });
+    ctx.clock.now = new Date(ctx.clock.now.getTime() + 120_000);
+
+    expect(await runCleanup(ctx.store, ctx.clock.now, undefined, 3600)).toBe(0);
+    const deleted = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/bins/${gone.bin.id}`,
+      headers: gone.auth,
+    });
+    expect(deleted.json()).toMatchObject({ error: { code: 'BIN_DELETED' } });
+    const expired = await ctx.app.inject({
+      method: 'GET',
+      url: `/api/v1/bins/${expiring.bin.id}`,
+      headers: expiring.auth,
+    });
+    expect(expired.json()).toMatchObject({ error: { code: 'BIN_EXPIRED' } });
+
+    const afterGrace = new Date(ctx.clock.now.getTime() + 3600_000);
+    expect(await runCleanup(ctx.store, afterGrace, undefined, 3600)).toBe(2);
+    await ctx.app.close();
+  });
+
   it('cleanup swallows and logs store failures instead of crashing', async () => {
     const ctx = await createTestApp();
     const errors: object[] = [];

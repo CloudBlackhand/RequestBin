@@ -45,5 +45,6 @@ export interface BinStore {
   getRequest(binId: string, requestId: string): Promise<CapturedRequestRecord | null>;
   countRequests(binId: string): Promise<number>;
   clearRequests(binId: string): Promise<number>;
-  deleteExpired(now: Date): Promise<number>;
+  /** Removes bins that expired or were deleted at or before the cutoff. */
+  deleteExpired(cutoff: Date): Promise<number>;
 }
