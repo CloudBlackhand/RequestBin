@@ -333,7 +333,7 @@ apps/api            Fastify API: bins, capture, requests, realtime, storage, db
 apps/web            Next.js dashboard
 packages/shared     API types, header redaction, input schemas, SSE parser
 packages/cli        The `requestbin` command line tool
-docs/               API guide, OpenAPI document, architecture notes, assets
+docs/               API guide, OpenAPI document, architecture notes, benchmarks, assets
 examples/           Sample payloads and scripts
 infra/docker/       Dockerfile (api and web targets)
 ```

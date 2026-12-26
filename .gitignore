@@ -15,3 +15,6 @@ playwright-report/
 
 # Local planning notes, never committed
 .md/
+
+# Benchmark artifacts
+bench/out/

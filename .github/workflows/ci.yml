@@ -44,6 +44,12 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Smoke-test the benchmark against the in-memory store
+        run: pnpm bench --smoke
+      - name: Smoke-test the benchmark against PostgreSQL
+        run: pnpm bench --smoke
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/requestbin_test
       - run: pnpm build
 
   e2e:
