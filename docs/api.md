@@ -34,6 +34,7 @@ curl -s "localhost:3001/api/v1/bins/$BIN_ID/requests/$REQUEST_ID" -H "authorizat
 - The default response is `200 {"status":"captured","requestId":"..."}`; see [Custom responses](#custom-responses) to change it. A request is stored before the response is sent; if storage fails the sender gets `500`, never a false success.
 - Headers and query parameters keep repeated values in order. Header names are lowercased.
 - The body is stored exactly as received. Valid UTF-8 is stored as text; anything else (or text containing NUL bytes, which PostgreSQL cannot store) is stored as base64 with `body.encoding: "base64"`.
+- `body.multipart` lists the parts of a `multipart/*` body (name, filename, content type, size, headers and, for text, the value cut at 16384 characters; binary parts have `text: null`). It is computed when a request is read, never stored, so `body.raw` stays the exact bytes. It is `null` for other bodies and for multipart that cannot be parsed. At most 100 parts are listed (`truncated` says when there were more).
 - `body.parsed` is filled only when the body is valid JSON and either the content type mentions JSON or the body starts with `{` or `[`.
 - Source IP is the socket address. `X-Forwarded-For` is ignored unless `TRUST_PROXY=true`.
 - Browsers can call capture URLs cross-origin (`Access-Control-Allow-Origin: *`, preflights answered).

@@ -18,6 +18,68 @@ async function detail(binId: string, requestId: string, auth: Record<string, str
 }
 
 describe('capture endpoint', () => {
+  it('exposes the parts of a multipart upload and keeps the exact bytes', async () => {
+    const { bin, auth } = await createBin(ctx.app);
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0xfe, 0x0d, 0x0a]);
+    const boundary = 'rbtest';
+    const lines = (...l: string[]) => l.join('\r\n');
+    const payload = Buffer.concat([
+      Buffer.from(
+        lines(
+          `--${boundary}`,
+          'Content-Disposition: form-data; name="title"',
+          '',
+          'Hello',
+          `--${boundary}`,
+          'Content-Disposition: form-data; name="img"; filename="a.png"',
+          'Content-Type: image/png',
+          '',
+          '',
+        ),
+      ),
+      png,
+      Buffer.from(lines('', `--${boundary}--`, '')),
+    ]);
+    const res = await ctx.app.inject({
+      method: 'POST',
+      url: `/b/${bin.id}`,
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+      payload,
+    });
+    expect(res.statusCode).toBe(200);
+
+    const d = await detail(bin.id, res.json<{ requestId: string }>().requestId, auth);
+    expect(d.body.multipart?.parts.map((p) => [p.name, p.filename, p.sizeBytes, p.text])).toEqual([
+      ['title', null, 5, 'Hello'],
+      ['img', 'a.png', 9, null],
+    ]);
+    expect(d.body.sizeBytes).toBe(payload.length);
+    const stored =
+      d.body.encoding === 'base64' ? Buffer.from(d.body.raw, 'base64') : Buffer.from(d.body.raw);
+    expect(stored.equals(payload)).toBe(true);
+  });
+
+  it('returns no multipart view for other bodies, or for a multipart body that is malformed', async () => {
+    const { bin, auth } = await createBin(ctx.app);
+    const json = await ctx.app.inject({
+      method: 'POST',
+      url: `/b/${bin.id}`,
+      headers: { 'content-type': 'application/json' },
+      payload: '{}',
+    });
+    const bad = await ctx.app.inject({
+      method: 'POST',
+      url: `/b/${bin.id}`,
+      headers: { 'content-type': 'multipart/form-data; boundary=zz' },
+      payload: 'not multipart',
+    });
+    for (const res of [json, bad]) {
+      expect(
+        (await detail(bin.id, res.json<{ requestId: string }>().requestId, auth)).body.multipart,
+      ).toBeNull();
+    }
+  });
+
   it('captures JSON containing an unpaired surrogate escape without failing', async () => {
     const { bin, auth } = await createBin(ctx.app);
     const body = String.raw`{"emoji":"\ud83d"}`;

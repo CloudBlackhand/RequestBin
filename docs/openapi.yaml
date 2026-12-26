@@ -467,7 +467,7 @@ components:
         userAgent: { type: string, nullable: true }
         body:
           type: object
-          required: [raw, encoding, parsed, isJson, sizeBytes]
+          required: [raw, encoding, parsed, isJson, sizeBytes, multipart]
           properties:
             raw:
               type: string
@@ -478,6 +478,34 @@ components:
               description: The parsed JSON value when `isJson` is true, otherwise null.
             isJson: { type: boolean }
             sizeBytes: { type: integer }
+            multipart:
+              nullable: true
+              description: The parts of a `multipart/*` body, or null when the body is not valid multipart. Computed when the request is read; `raw` is always the untouched body.
+              type: object
+              required: [parts, truncated]
+              properties:
+                parts:
+                  type: array
+                  maxItems: 100
+                  items:
+                    type: object
+                    required: [name, filename, contentType, sizeBytes, headers, text, textTruncated]
+                    properties:
+                      name: { type: string, nullable: true }
+                      filename: { type: string, nullable: true }
+                      contentType: { type: string, nullable: true }
+                      sizeBytes: { type: integer }
+                      headers:
+                        type: object
+                        additionalProperties: { type: string }
+                      text:
+                        type: string
+                        nullable: true
+                        description: The value as text, or null for binary content. Cut at 16384 characters.
+                      textTruncated: { type: boolean }
+                truncated:
+                  type: boolean
+                  description: True when the body held more than 100 parts.
         receivedAt: { type: string, format: date-time }
         source:
           type: object
