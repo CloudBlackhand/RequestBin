@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import type { BinResponse } from '@requestbin/shared';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Config } from '../../config';
 import { errors } from '../../lib/errors';
@@ -10,6 +12,17 @@ export interface CaptureRoutesOptions {
   config: Config;
   bins: BinService;
   capture: CaptureService;
+}
+
+async function sendCustomResponse(req: FastifyRequest, reply: FastifyReply, response: BinResponse) {
+  if (response.delayMs > 0) {
+    const aborted = new AbortController();
+    req.raw.once('close', () => aborted.abort());
+    await delay(response.delayMs, undefined, { signal: aborted.signal }).catch(() => undefined);
+  }
+  reply.code(response.status).headers(response.headers);
+  if (!reply.hasHeader('content-type')) reply.type('text/plain; charset=utf-8');
+  return reply.header('content-security-policy', 'sandbox').send(Buffer.from(response.body));
 }
 
 export async function captureRoutes(app: FastifyInstance, opts: CaptureRoutesOptions) {
@@ -45,7 +58,8 @@ export async function captureRoutes(app: FastifyInstance, opts: CaptureRoutesOpt
       body: Buffer.isBuffer(req.body) ? req.body : undefined,
       ip: req.ip,
     });
-    return reply.code(200).send({ status: 'captured', requestId: record.id });
+    if (!bin.response) return reply.code(200).send({ status: 'captured', requestId: record.id });
+    return sendCustomResponse(req, reply, bin.response);
   };
 
   const routeBase = {

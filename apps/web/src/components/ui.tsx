@@ -182,11 +182,13 @@ export function Dialog({
   open,
   onClose,
   title,
+  wide,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -214,7 +216,7 @@ export function Dialog({
         aria-modal="true"
         aria-label={title}
         onMouseDown={(e) => e.stopPropagation()}
-        className="rb-pop w-full max-w-sm rounded-xl border border-line bg-surface p-5 shadow-pop"
+        className={`rb-pop max-h-[90dvh] w-full overflow-y-auto rounded-xl border border-line bg-surface p-5 shadow-pop ${wide ? 'max-w-xl' : 'max-w-sm'}`}
       >
         <h2 className="text-base font-semibold">{title}</h2>
         {children}

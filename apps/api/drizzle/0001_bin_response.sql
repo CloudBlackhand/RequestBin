@@ -1,0 +1,1 @@
+ALTER TABLE "bins" ADD COLUMN "response_json" jsonb;

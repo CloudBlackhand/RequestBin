@@ -1,3 +1,4 @@
+import type { BinResponse } from '@requestbin/shared';
 import { and, count, desc, eq, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import type * as schema from '../../db/schema';
@@ -42,6 +43,10 @@ export class PostgresStore implements BinStore {
   async getBin(id: string) {
     const [row] = await this.db.select().from(bins).where(eq(bins.id, id)).limit(1);
     return row ?? null;
+  }
+
+  async setBinResponse(id: string, response: BinResponse | null) {
+    await this.db.update(bins).set({ response }).where(eq(bins.id, id));
   }
 
   async markBinDeleted(id: string, at: Date) {
