@@ -54,6 +54,8 @@ let targetUrl: string;
 let received: Received[] = [];
 let targetStatus = 201;
 let targetDelayMs = 0;
+let targetBody: string | Buffer = '{"ok":true}';
+let targetHeaders: Record<string, string> = {};
 
 beforeAll(async () => {
   const apiPort = await freePort();
@@ -95,8 +97,8 @@ beforeAll(async () => {
         bytes: Buffer.concat(chunks),
       });
       setTimeout(() => {
-        res.writeHead(targetStatus, { 'content-type': 'application/json' });
-        res.end('{"ok":true}');
+        res.writeHead(targetStatus, { 'content-type': 'application/json', ...targetHeaders });
+        res.end(targetBody);
       }, targetDelayMs);
     });
   });
@@ -115,6 +117,8 @@ beforeEach(async () => {
   received = [];
   targetStatus = 201;
   targetDelayMs = 0;
+  targetBody = '{"ok":true}';
+  targetHeaders = {};
   return () => rm(home, { recursive: true, force: true });
 });
 
@@ -239,7 +243,7 @@ describe('requestbin replay', () => {
     const res = await run(['replay', 'latest', '--to', `${targetUrl}/inbox`]);
     expect(res.code).toBe(0);
     expect(res.out).toContain('201');
-    expect(res.out).toContain('{"ok":true}');
+    expect(res.out).toContain('"ok": true');
     expect(res.err).toContain('authorization');
 
     expect(received).toHaveLength(1);
@@ -318,6 +322,70 @@ describe('requestbin replay', () => {
     const res = await run(['replay', 'latest', '--to', targetUrl]);
     expect(res.out).toContain('302');
     expect(received).toHaveLength(1);
+  });
+
+  it('shows the response headers and a formatted JSON body, separated from the request', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl, { body: '{"a":1}' });
+    targetBody = '{"ok":true,"nested":{"n":2}}';
+    targetHeaders = { 'x-reply': 'yes' };
+    const res = await run(['replay', 'latest', '--to', targetUrl]);
+    expect(res.code).toBe(0);
+    expect(res.out).toMatch(/Response headers/);
+    expect(res.out).toMatch(/content-type: application\/json/);
+    expect(res.out).toMatch(/x-reply: yes/);
+    expect(res.out).toMatch(/Response body/);
+    expect(res.out).toContain('"nested": {');
+    expect(res.out).toMatch(/\d+ ms/);
+  });
+
+  it('labels a binary body instead of printing it', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl);
+    targetHeaders = { 'content-type': 'application/octet-stream' };
+    targetBody = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x00, 0xff, 0x01, 0x02]);
+    const res = await run(['replay', 'latest', '--to', targetUrl]);
+    expect(res.code).toBe(0);
+    expect(res.out).toMatch(/\(binary/);
+    expect(res.out).not.toContain('\u0089PNG');
+  });
+
+  it('labels a text body with NUL bytes as binary even without a binary content type', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl);
+    targetHeaders = { 'content-type': 'text/plain' };
+    targetBody = Buffer.from([0x61, 0x00, 0x62, 0x00]);
+    const res = await run(['replay', 'latest', '--to', targetUrl]);
+    expect(res.out).toMatch(/\(binary/);
+  });
+
+  it('notes when the response body is cut off at the cap', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl);
+    targetHeaders = { 'content-type': 'text/plain' };
+    targetBody = 'x'.repeat(70 * 1024);
+    const res = await run(['replay', 'latest', '--to', targetUrl]);
+    expect(res.code).toBe(0);
+    expect(res.out).toMatch(/truncated/);
+  });
+
+  it('shows where a redirect points without following it', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl);
+    targetStatus = 302;
+    targetHeaders = { location: 'https://elsewhere.example.com/hook' };
+    const res = await run(['replay', 'latest', '--to', targetUrl]);
+    expect(res.out).toContain('302');
+    expect(res.out).toMatch(/location: https:\/\/elsewhere\.example\.com\/hook/);
+  });
+
+  it('still prints the raw outcome in --json mode', async () => {
+    const bin = await createBin();
+    await send(bin.captureUrl);
+    const res = await run(['replay', 'latest', '--to', targetUrl, '--json']);
+    const parsed = JSON.parse(res.out);
+    expect(parsed.outcome.response.status).toBe(201);
+    expect(res.out).not.toMatch(/Response headers/);
   });
 
   it('refuses the bin itself, bad schemes and missing flags', async () => {
