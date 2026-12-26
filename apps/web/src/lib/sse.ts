@@ -1,7 +1,14 @@
-import { SseParser, toStreamEvent, type StreamEvent } from '@requestbin/shared';
+import {
+  openEventStream,
+  pumpEventStream,
+  SseParser,
+  toStreamEvent,
+  type StreamEvent,
+} from '@requestbin/shared';
 import { API_BASE_URL } from './api';
 
 export { SseParser, toStreamEvent };
+export { StreamIdleError } from '@requestbin/shared';
 export type { ParsedSseMessage, StreamEvent } from '@requestbin/shared';
 
 export class StreamError extends Error {
@@ -21,20 +28,11 @@ export async function readBinStream(
   onEvent: (event: StreamEvent) => void,
   signal: AbortSignal,
 ): Promise<void> {
-  const res = await fetch(`${API_BASE_URL}/api/v1/bins/${binId}/events`, {
-    headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' },
+  const res = await openEventStream(
+    `${API_BASE_URL}/api/v1/bins/${binId}/events`,
+    { headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' } },
     signal,
-  });
+  );
   if (!res.ok || !res.body) throw new StreamError(res.status);
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  const parser = new SseParser();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return;
-    for (const message of parser.push(decoder.decode(value, { stream: true }))) {
-      const event = toStreamEvent(message);
-      if (event) onEvent(event);
-    }
-  }
+  await pumpEventStream(res.body, onEvent, signal);
 }

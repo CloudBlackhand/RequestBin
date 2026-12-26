@@ -66,6 +66,30 @@ export function matchesSearch(item: RequestSummary, query: string): boolean {
   );
 }
 
+/**
+ * Applies an authoritative page of the newest requests to what is already on screen.
+ * Anything inside the page's range that the server no longer lists is gone and is dropped
+ * (this is what clears ghosts after a missed `cleared` or a retention purge). Items newer than
+ * the page, ids seen live while it was loading, and, when the page is not the whole bin, items
+ * older than it are kept because the page cannot speak for them.
+ */
+export function reconcileSummaries(
+  existing: RequestSummary[],
+  fetched: RequestSummary[],
+  hasMore: boolean,
+  live: ReadonlySet<string> = new Set(),
+) {
+  const newest = fetched[0]?.id;
+  const oldest = fetched[fetched.length - 1]?.id;
+  const kept = existing.filter(
+    (item) =>
+      live.has(item.id) ||
+      (newest !== undefined && item.id > newest) ||
+      (hasMore && oldest !== undefined && item.id < oldest),
+  );
+  return mergeSummaries(kept, fetched);
+}
+
 export function mergeSummaries(existing: RequestSummary[], incoming: RequestSummary[]) {
   const byId = new Map<string, RequestSummary>();
   for (const item of [...incoming, ...existing]) byId.set(item.id, item);
