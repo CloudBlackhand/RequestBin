@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/CloudBlackhand/RequestBin/security/advisories/new
+    about: Report vulnerabilities privately here, never in a public issue.
+  - name: Question about usage
+    url: https://github.com/CloudBlackhand/RequestBin/issues/new?template=question.yml
+    about: Not sure it is a bug? Ask instead of guessing.
