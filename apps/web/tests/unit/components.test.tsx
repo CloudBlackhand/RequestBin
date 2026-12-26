@@ -19,6 +19,7 @@ const body = (raw: string, over: Partial<CapturedRequestDetail['body']> = {}) =>
   parsed: null,
   isJson: false,
   sizeBytes: raw.length,
+  multipart: null,
   ...over,
 });
 
@@ -129,6 +130,78 @@ describe('BodyView', () => {
     expect(screen.getByLabelText('Raw body').textContent!.length).toBeLessThan(250_000);
     fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
     expect(screen.getByLabelText('Raw body').textContent!.length).toBe(250_000);
+  });
+});
+
+describe('BodyView multipart', () => {
+  const part = (over: Record<string, unknown> = {}) => ({
+    name: 'title',
+    filename: null,
+    contentType: null,
+    sizeBytes: 5,
+    headers: {},
+    text: 'Hello',
+    textTruncated: false,
+    ...over,
+  });
+  const multipartBody = (parts: ReturnType<typeof part>[], truncated = false) =>
+    body('--b raw multipart body', { multipart: { parts, truncated } });
+
+  it('opens on Parts, listing fields and files, and still offers the exact raw body', () => {
+    render(
+      <BodyView
+        contentType="multipart/form-data; boundary=b"
+        body={multipartBody([
+          part(),
+          part({
+            name: 'img',
+            filename: 'a.png',
+            contentType: 'image/png',
+            sizeBytes: 2048,
+            text: null,
+          }),
+          part({ name: 'empty', sizeBytes: 0, text: '' }),
+        ])}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: 'Parts (3)', selected: true })).toBeTruthy();
+    expect(screen.getByText('title')).toBeTruthy();
+    expect(screen.getByLabelText('Value of title').textContent).toBe('Hello');
+    expect(screen.getByText('a.png')).toBeTruthy();
+    expect(screen.getByText('image/png')).toBeTruthy();
+    expect(screen.getByText(/Binary content, 2.0 KB/)).toBeTruthy();
+    expect(screen.getByText('(empty)')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Raw' }));
+    expect(screen.getByLabelText('Raw body').textContent).toBe('--b raw multipart body');
+  });
+
+  it('renders part values as text, never as markup', () => {
+    const { container } = render(
+      <BodyView
+        contentType="multipart/form-data; boundary=b"
+        body={multipartBody([part({ name: HOSTILE, text: HOSTILE, filename: HOSTILE })])}
+      />,
+    );
+    expect(container.querySelector('img, script, b')).toBeNull();
+    expect((window as unknown as { __pwned?: number }).__pwned).toBeUndefined();
+    expect(container.textContent).toContain('onerror');
+  });
+
+  it('says so when values or the part list were cut', () => {
+    render(
+      <BodyView
+        contentType="multipart/form-data; boundary=b"
+        body={multipartBody([part({ textTruncated: true })], true)}
+      />,
+    );
+    expect(screen.getByText(/Showing the start of a larger value/)).toBeTruthy();
+    expect(screen.getByText('Showing the first 1 parts.')).toBeTruthy();
+  });
+
+  it('has no Parts tab for other bodies', () => {
+    render(<BodyView contentType="text/plain" body={body('hello')} />);
+    expect(screen.queryByRole('tab', { name: /Parts/ })).toBeNull();
   });
 });
 
