@@ -18,6 +18,7 @@ const bin = (id: string, overrides: Partial<BinRecord> = {}): BinRecord => ({
   createdAt: T0,
   expiresAt: new Date(T0.getTime() + 3600_000),
   deletedAt: null,
+  response: null,
   ...overrides,
 });
 

@@ -61,6 +61,7 @@ RequestBin is that place, and it is small enough to read in an afternoon.
 | **Inspection**   | Method, path, query, headers, content type, size, source IP, timestamp. Body as **Pretty** (highlighted JSON), **Form** (decoded urlencoded) or **Raw**.                                                            |
 | **Realtime**     | SSE stream with automatic reconnect. **Pause** buffers new arrivals and tells you how many are waiting.                                                                                                             |
 | **Workflow**     | Filter by method or path, group by day, copy the URL, a ready-made `curl`, headers or body, or any captured request as a `curl` command to replay it yourself. Clear history or delete the bin (with confirmation). |
+| **Mock replies** | Make a bin answer with any status, headers, body and delay (up to 10 s) from the dashboard or the API. Replies are sandboxed, so an HTML body cannot run scripts.                                                   |
 | **Lifecycle**    | TTL from 1 minute to 7 days (default 24 h). Expiry shown in the dashboard. Expired and deleted bins stop accepting requests and are purged by a background job.                                                     |
 | **Safety**       | Sensitive headers masked until you reveal them. Content rendered as text only, behind a CSP. Rate limits, body/header/count/bytes limits. Secrets never logged.                                                     |
 | **Self-hosting** | PostgreSQL with auto-applied migrations (or in-memory for a quick try). Docker Compose. OpenAPI document kept in sync with the routes by a test.                                                                    |
@@ -276,6 +277,7 @@ Two surfaces: a public **capture** endpoint and a **management** API that needs 
 | `POST`           | `/api/v1/bins`                     | none  | Create a bin (optional `name`, `ttlSeconds`)    |
 | `GET` / `DELETE` | `/api/v1/bins/:binId`              | token | Bin metadata and request count / delete the bin |
 | `GET` / `DELETE` | `/api/v1/bins/:binId/requests`     | token | List (cursor pagination) / clear history        |
+| `PUT` / `DELETE` | `/api/v1/bins/:binId/response`     | token | Set / reset the custom capture response         |
 | `GET`            | `/api/v1/bins/:binId/requests/:id` | token | Full detail (`?redact=false` for real headers)  |
 | `GET`            | `/api/v1/bins/:binId/events`       | token | Server-Sent Events stream                       |
 | `GET`            | `/health`                          | none  | Liveness                                        |

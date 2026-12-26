@@ -1,3 +1,5 @@
+import type { BinResponse } from '@requestbin/shared';
+
 export interface BinRecord {
   id: string;
   name: string | null;
@@ -5,6 +7,7 @@ export interface BinRecord {
   createdAt: Date;
   expiresAt: Date;
   deletedAt: Date | null;
+  response: BinResponse | null;
 }
 
 export interface CapturedRequestRecord {
@@ -40,6 +43,7 @@ export interface BinStore {
   createBin(bin: BinRecord): Promise<void>;
   getBin(id: string): Promise<BinRecord | null>;
   markBinDeleted(id: string, at: Date): Promise<void>;
+  setBinResponse(id: string, response: BinResponse | null): Promise<void>;
   addRequest(request: CapturedRequestRecord, limits: RetentionLimits): Promise<void>;
   listRequests(binId: string, opts: { limit: number; beforeId?: string }): Promise<RequestPage>;
   getRequest(binId: string, requestId: string): Promise<CapturedRequestRecord | null>;

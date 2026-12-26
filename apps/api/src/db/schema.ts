@@ -1,3 +1,4 @@
+import type { BinResponse } from '@requestbin/shared';
 import { boolean, index, integer, jsonb, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
@@ -11,6 +12,7 @@ export const bins = pgTable(
     createdAt: timestamptz('created_at').notNull(),
     expiresAt: timestamptz('expires_at').notNull(),
     deletedAt: timestamptz('deleted_at'),
+    response: jsonb('response_json').$type<BinResponse>(),
   },
   (t) => [index('bins_expires_at_idx').on(t.expiresAt)],
 );

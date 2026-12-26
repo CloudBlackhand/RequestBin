@@ -31,13 +31,30 @@ curl -s "localhost:3001/api/v1/bins/$BIN_ID/requests/$REQUEST_ID" -H "authorizat
 ## Capture behaviour
 
 - Methods: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `HEAD`. Sub-paths are captured too (`/b/:binId/hooks/stripe`).
-- The response is `200 {"status":"captured","requestId":"..."}`. A request is stored before the response is sent; if storage fails the sender gets `500`, never a false success.
+- The default response is `200 {"status":"captured","requestId":"..."}`; see [Custom responses](#custom-responses) to change it. A request is stored before the response is sent; if storage fails the sender gets `500`, never a false success.
 - Headers and query parameters keep repeated values in order. Header names are lowercased.
 - The body is stored exactly as received. Valid UTF-8 is stored as text; anything else (or text containing NUL bytes, which PostgreSQL cannot store) is stored as base64 with `body.encoding: "base64"`.
 - `body.parsed` is filled only when the body is valid JSON and either the content type mentions JSON or the body starts with `{` or `[`.
 - Source IP is the socket address. `X-Forwarded-For` is ignored unless `TRUST_PROXY=true`.
 - Browsers can call capture URLs cross-origin (`Access-Control-Allow-Origin: *`, preflights answered).
 - Each bin keeps at most `MAX_REQUESTS_PER_BIN` requests and `MAX_BIN_BYTES` of body data; the oldest are dropped first.
+
+## Custom responses
+
+A bin can answer with a status, headers and body of your choosing, so it can stand in for a real endpoint (for example to test how a sender handles a `500`, a slow reply or a specific body).
+
+```bash
+curl -s -X PUT "localhost:3001/api/v1/bins/$BIN_ID/response"   -H "authorization: Bearer $TOKEN" -H 'content-type: application/json'   -d '{"status":202,"headers":{"content-type":"application/json"},"body":"{\"queued\":true}","delayMs":500}'
+
+curl -s -X DELETE "localhost:3001/api/v1/bins/$BIN_ID/response" -H "authorization: Bearer $TOKEN"
+```
+
+- `status` is required (200 to 599). `headers` (at most 20), `body` (at most 64 KB, empty for 204 and 304) and `delayMs` (0 to 10000) are optional.
+- The request is always stored first. `delayMs` only postpones the reply, and the delay is skipped if the sender hangs up.
+- Header names are lowercased. Values are printable ASCII.
+- Rejected headers: `set-cookie`, `location`, `content-security-policy`, `strict-transport-security`, `x-content-type-options`, every `access-control-*`, and connection-level headers such as `content-length`, `transfer-encoding` and `connection`.
+- Every custom response carries `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, so an HTML body is shown but cannot run scripts. Without a `content-type` header the reply is `text/plain; charset=utf-8`.
+- `GET /api/v1/bins/:binId` returns the current configuration as `response` (or `null`).
 
 ## Redaction
 
