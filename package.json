@@ -16,7 +16,8 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "rb": "node packages/cli/dist/cli.js",
-    "test:e2e": "pnpm --filter @requestbin/web test:e2e"
+    "test:e2e": "pnpm --filter @requestbin/web test:e2e",
+    "bench": "pnpm --filter @requestbin/api bench"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

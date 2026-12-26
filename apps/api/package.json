@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate-cli.ts"
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate-cli.ts",
+    "bench": "tsx scripts/bench.ts"
   },
   "dependencies": {
     "@requestbin/shared": "workspace:*",
@@ -24,6 +25,7 @@
     "@electric-sql/pglite": "0.6.3",
     "@types/node": "^26.6.12",
     "@types/pg": "8.23.1",
+    "autocannon": "9.0.0",
     "drizzle-kit": "0.31.11",
     "tsup": "^8.5.1",
     "tsx": "^4.23.16",
