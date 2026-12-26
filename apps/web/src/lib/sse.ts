@@ -12,7 +12,11 @@ export { StreamIdleError } from '@requestbin/shared';
 export type { ParsedSseMessage, StreamEvent } from '@requestbin/shared';
 
 export class StreamError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    /** The `error.code` of the API response, when it sent one. */
+    readonly code?: string,
+  ) {
     super(`Stream failed (${status})`);
   }
 }
@@ -33,6 +37,10 @@ export async function readBinStream(
     { headers: { authorization: `Bearer ${token}`, accept: 'text/event-stream' } },
     signal,
   );
-  if (!res.ok || !res.body) throw new StreamError(res.status);
+  if (!res.ok || !res.body) {
+    const body = (await res.json().catch(() => null)) as { error?: { code?: unknown } } | null;
+    const code = body?.error?.code;
+    throw new StreamError(res.status, typeof code === 'string' ? code : undefined);
+  }
   await pumpEventStream(res.body, onEvent, signal);
 }
