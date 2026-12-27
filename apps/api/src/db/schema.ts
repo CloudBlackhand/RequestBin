@@ -58,6 +58,25 @@ export const capturedRequests = pgTable(
   (t) => [index('captured_requests_bin_id_id_idx').on(t.binId, t.id)],
 );
 
+export const binShares = pgTable(
+  'bin_shares',
+  {
+    id: text('id').primaryKey(),
+    binId: text('bin_id')
+      .notNull()
+      .references(() => bins.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamptz('created_at').notNull(),
+    expiresAt: timestamptz('expires_at').notNull(),
+    revokedAt: timestamptz('revoked_at'),
+  },
+  (t) => [
+    uniqueIndex('bin_shares_token_hash_idx').on(t.tokenHash),
+    index('bin_shares_bin_id_idx').on(t.binId),
+  ],
+);
+
 export const users = pgTable(
   'users',
   {

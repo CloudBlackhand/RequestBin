@@ -27,6 +27,8 @@ apps/api            Fastify API (TypeScript)
   src/modules/realtime    in-process event bus and the SSE route
   src/modules/storage     BinStore/TeamStore interfaces, in-memory and PostgreSQL stores, retention jobs
   src/modules/audit       Audit-log writes (who did what, never secrets or bodies)
+                          bins/shares.ts is the read-only share-link capability: hashed, expiring,
+                          revocable tokens that only read, always with credentials redacted
   src/db                  Drizzle schema, client and migration runner
   drizzle/                generated SQL migrations
 apps/web            Next.js dashboard (App Router, Tailwind)

@@ -159,6 +159,39 @@ export interface SearchResponse {
   truncated: boolean;
 }
 
+export interface WorkspaceSearchHit extends SearchHit {
+  binId: string;
+  binName: string | null;
+}
+
+export interface WorkspaceSearchResponse {
+  items: WorkspaceSearchHit[];
+  /** True when more requests matched than `limit`, across the workspace's bins. */
+  truncated: boolean;
+}
+
+export interface BinShareView {
+  id: string;
+  shareUrl: string;
+  createdBy: string | null;
+  createdAt: string;
+  expiresAt: string;
+  /** When the share was revoked; null while it is live. */
+  revokedAt: string | null;
+}
+
+/** A share reads, and only reads: metadata and requests with credentials always redacted. */
+export interface SharedBinResponse {
+  bin: {
+    id: string;
+    name: string | null;
+    createdAt: string;
+    expiresAt: string;
+    requestCount: number;
+  };
+  share: { expiresAt: string };
+}
+
 export interface CreateBinResponse {
   id: string;
   name: string | null;

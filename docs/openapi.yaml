@@ -285,6 +285,34 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/WorkspaceNotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces/{workspaceId}/search:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      summary: Search across the workspace's bins
+      operationId: searchWorkspace
+      description: 'Needs the role viewer or higher. The same matcher as the single-bin search, over every bin of the workspace, newest bins first; each hit names its bin. Credential header values are never searched.'
+      security: [{ session: [] }]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 200 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceSearchResponse' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/workspaces/{workspaceId}/bins:
     parameters:
       - $ref: '#/components/parameters/WorkspaceId'
@@ -774,6 +802,165 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '410': { $ref: '#/components/responses/Gone' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/bins/{binId}/shares:
+    parameters:
+      - $ref: '#/components/parameters/BinId'
+    post:
+      tags: [Shares]
+      summary: Create a read-only share link
+      operationId: createShare
+      description: 'Write access to the bin is required. The token is shown once, in `token` and inside `shareUrl`; only its hash is stored. The link expires, seven days by default and thirty at most, and can be revoked.'
+      security: [{ managementToken: [] }, { session: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ttlSeconds: { type: integer, minimum: 60, maximum: 2592000 }
+      responses:
+        '201':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BinShareCreated' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    get:
+      tags: [Shares]
+      summary: List the bin's shares
+      operationId: listShares
+      description: 'Write access to the bin is required. Tokens are never listed, so a shareUrl here has no token fragment.'
+      security: [{ managementToken: [] }, { session: [] }]
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  required: [items],
+                  properties:
+                    { items: { type: array, items: { $ref: '#/components/schemas/BinShare' } } },
+                }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/bins/{binId}/shares/{shareId}:
+    parameters:
+      - $ref: '#/components/parameters/BinId'
+      - name: shareId
+        in: path
+        required: true
+        schema: { type: string }
+    delete:
+      tags: [Shares]
+      summary: Revoke a share
+      operationId: revokeShare
+      description: 'Write access to the bin is required. The next use of the link already fails.'
+      security: [{ managementToken: [] }, { session: [] }]
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: No such share on this bin (or already revoked).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/share/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        description: The share token (`rbsh_...`) from the share link.
+        schema: { type: string }
+    get:
+      tags: [Shares]
+      summary: Read a shared bin
+      operationId: readSharedBin
+      description: 'No account or other credential: the token in the path is the whole capability. Unknown, revoked and expired shares all answer the same 404.'
+      security: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SharedBin' }
+        '404':
+          description: No such share.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/share/{token}/requests:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Shares]
+      summary: List a shared bin's requests
+      operationId: listSharedRequests
+      security: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RequestListResponse' }
+        '404':
+          description: No such share.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/share/{token}/requests/{requestId}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema: { type: string }
+      - name: requestId
+        in: path
+        required: true
+        schema: { type: string }
+    get:
+      tags: [Shares]
+      summary: Read one shared request
+      operationId: readSharedRequest
+      description: 'Credential values are always redacted on share routes: a share shows the shape of the webhook, never the secrets in it.'
+      security: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CapturedRequestDetail' }
+        '404':
+          description: No such share or request.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '410': { $ref: '#/components/responses/Gone' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /b/{binId}:
     parameters:
       - $ref: '#/components/parameters/BinId'
@@ -1195,6 +1382,7 @@ components:
                 - EMAIL_TAKEN
                 - BIN_NOT_FOUND
                 - REQUEST_NOT_FOUND
+                - SHARE_NOT_FOUND
                 - NOT_FOUND
                 - BIN_EXPIRED
                 - BIN_DELETED
@@ -1300,6 +1488,66 @@ components:
         truncated:
           type: boolean
           description: True when more requests matched than `limit`.
+    WorkspaceSearchResponse:
+      type: object
+      required: [items, truncated]
+      properties:
+        items:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/RequestSummary'
+              - type: object
+                required: [matches, binId, binName]
+                properties:
+                  matches:
+                    type: array
+                    items: { type: string, enum: [method, path, query, headers, body] }
+                  binId: { type: string }
+                  binName: { type: string, nullable: true }
+        truncated:
+          type: boolean
+          description: True when more requests matched than `limit`.
+    BinShare:
+      type: object
+      required: [id, shareUrl, createdBy, createdAt, expiresAt, revokedAt]
+      properties:
+        id: { type: string }
+        shareUrl:
+          type: string
+          format: uri
+          description: 'Complete only in the creation response; listings carry no token fragment.'
+        createdBy: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        revokedAt: { type: string, format: date-time, nullable: true }
+    BinShareCreated:
+      allOf:
+        - $ref: '#/components/schemas/BinShare'
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+              description: Shown once. Only its hash is stored.
+    SharedBin:
+      type: object
+      required: [bin, share]
+      properties:
+        bin:
+          type: object
+          required: [id, name, createdAt, expiresAt, requestCount]
+          properties:
+            id: { type: string }
+            name: { type: string, nullable: true }
+            createdAt: { type: string, format: date-time }
+            expiresAt: { type: string, format: date-time }
+            requestCount: { type: integer }
+        share:
+          type: object
+          required: [expiresAt]
+          properties:
+            expiresAt: { type: string, format: date-time }
     CapturedRequestDetail:
       type: object
       required:

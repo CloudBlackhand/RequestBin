@@ -1,10 +1,12 @@
-import { WORKSPACE_ROLES } from '@requestbin/shared';
+import { searchRequestsQuerySchema, WORKSPACE_ROLES } from '@requestbin/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { errors } from '../../lib/errors';
 import { parseBearerToken } from '../../lib/security';
 import type { AuthService } from '../auth/auth-service';
 import type { BinService } from '../bins/bin-service';
+import { matchRequest } from '../requests/search';
+import { toSummary } from '../requests/serializers';
 import type { BinStore } from '../storage/types';
 import {
   MAX_API_KEY_TTL_SECONDS,
@@ -101,6 +103,43 @@ export async function workspaceRoutes(app: FastifyInstance, opts: WorkspaceRoute
       await workspaces.setRetention(user, req.params.workspaceId, retentionSeconds);
     }
     return workspaces.get(user, req.params.workspaceId);
+  });
+
+  /**
+   * Searches every bin of the workspace, newest bins first and newest requests first, stopping
+   * once `limit` hits are found. The matcher is the same one a single-bin search uses, so the
+   * same rule holds: credential header values and binary bodies are never searched.
+   */
+  app.get<WorkspaceParams>('/api/v1/workspaces/:workspaceId/search', async (req) => {
+    await viewerOf(req.headers.authorization, req.params.workspaceId);
+    const { q, limit } = searchRequestsQuerySchema.parse(req.query);
+    const needle = q.toLowerCase();
+    const items = [];
+    let truncated = false;
+    let offset = 0;
+    outer: while (true) {
+      const page = await store.listWorkspaceBins(req.params.workspaceId, { limit: 100, offset });
+      if (page.length === 0) break;
+      offset += page.length;
+      for (const bin of page) {
+        let beforeId: string | undefined;
+        do {
+          const batch = await store.listRequests(bin.id, { limit: 100, beforeId });
+          for (const record of batch.items) {
+            const matches = matchRequest(record, needle);
+            if (matches.length === 0) continue;
+            if (items.length === limit) {
+              truncated = true;
+              break outer;
+            }
+            items.push({ ...toSummary(record), matches, binId: bin.id, binName: bin.name });
+          }
+          beforeId = batch.nextAfterId ?? undefined;
+        } while (beforeId);
+      }
+      if (page.length < 100) break;
+    }
+    return { items, truncated };
   });
 
   app.get<WorkspaceParams>('/api/v1/workspaces/:workspaceId/audit', async (req) => {

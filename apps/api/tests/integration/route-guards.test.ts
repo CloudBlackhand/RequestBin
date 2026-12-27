@@ -22,6 +22,8 @@ const SESSION = new Set([
 const isSession = (r: Route) =>
   SESSION.has(`${r.method} ${r.url}`) || r.url.startsWith('/api/v1/workspaces');
 const CAPTURE = /^\/b\/:binId(\/\*)?$/;
+/** Share-link routes: the token in the path is the whole credential, resolved uniformly in share-routes. */
+const SHARE = /^\/api\/v1\/share\/:token/;
 const MANAGEMENT = '/api/v1/bins/:binId';
 
 interface Route {
@@ -55,7 +57,8 @@ const payloadFor = (r: Route) =>
 
 let ctx: TestContext;
 beforeEach(async () => {
-  ctx = await createTestApp();
+  // The loops create two bins per management route; rate limiting is covered in its own file.
+  ctx = await createTestApp({ RATE_LIMIT_ENABLED: 'false' });
 });
 afterEach(() => ctx.app.close());
 
@@ -68,6 +71,7 @@ describe('route guards', () => {
           !PUBLIC.has(`${r.method} ${r.url}`) &&
           !isSession(r) &&
           !CAPTURE.test(r.url) &&
+          !SHARE.test(r.url) &&
           !isManagement(r),
       )
       .map((r) => `${r.method} ${r.url}`);

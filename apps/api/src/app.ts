@@ -10,6 +10,7 @@ import { AppError, errors } from './lib/errors';
 import { RateLimiter } from './lib/rate-limiter';
 import { createRequestIdFactory } from './lib/security';
 import { binRoutes } from './modules/bins/bin-routes';
+import { shareRoutes } from './modules/bins/share-routes';
 import { BinService, type Clock } from './modules/bins/bin-service';
 import { captureRoutes } from './modules/capture/capture-routes';
 import { CaptureService } from './modules/capture/capture-service';
@@ -215,6 +216,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     await app.register(workspaceRoutes, { auth, workspaces, bins, store });
   }
   await app.register(binRoutes, { bins, queries, store, bus, config, access });
+  await app.register(shareRoutes, { store, queries, now: clock });
   await app.register(sseRoutes, {
     bins,
     bus,
