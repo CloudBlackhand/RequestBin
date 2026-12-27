@@ -20,6 +20,9 @@ export function RequestList({
   hasMore,
   loadingMore,
   onLoadMore,
+  picking = false,
+  onCancelPicking,
+  compareLabels,
 }: {
   items: RequestSummary[];
   loading: boolean;
@@ -34,6 +37,11 @@ export function RequestList({
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
+  /** True while the user is choosing the second request of a comparison. */
+  picking?: boolean;
+  onCancelPicking?: () => void;
+  /** The two requests being compared, so the list can mark them. */
+  compareLabels?: { a: string; b: string };
 }) {
   const visible = useMemo(() => items.filter((i) => matchesSearch(i, search)), [items, search]);
   const groups = useMemo(() => groupByDay(visible), [visible]);
@@ -90,6 +98,17 @@ export function RequestList({
             )}
           </div>
         </div>
+        {picking && (
+          <div
+            role="status"
+            className="flex items-center justify-between gap-2 rounded-md bg-accent-soft px-2.5 py-1.5 text-xs font-medium text-accent"
+          >
+            Choose the request to compare with
+            <button onClick={onCancelPicking} className="cursor-pointer underline">
+              Cancel
+            </button>
+          </div>
+        )}
         {paused && pendingCount > 0 && (
           <button
             onClick={() => onPausedChange(false)}
@@ -131,6 +150,15 @@ export function RequestList({
                     <span className="absolute inset-y-0 left-0 w-0.5 bg-accent" aria-hidden />
                   )}
                   <span className="flex items-center gap-2">
+                    {compareLabels &&
+                      (item.id === compareLabels.a || item.id === compareLabels.b) && (
+                        <span
+                          className="grid size-4 shrink-0 place-items-center rounded bg-accent text-[10px] font-semibold text-accent-fg"
+                          title={item.id === compareLabels.a ? 'Request A' : 'Request B'}
+                        >
+                          {item.id === compareLabels.a ? 'A' : 'B'}
+                        </span>
+                      )}
                     <MethodBadge method={item.method} />
                     <span
                       className="min-w-0 flex-1 truncate font-mono text-[12.5px]"

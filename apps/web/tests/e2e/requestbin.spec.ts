@@ -355,3 +355,78 @@ test('responses carry security headers and the page runs under the CSP', async (
   await createBinViaUi(page);
   expect(violations).toEqual([]);
 });
+
+test('compare two deliveries of the same webhook and see exactly what changed', async ({
+  page,
+  request,
+}) => {
+  const { captureUrl } = await createBinViaUi(page, 'Retry investigation');
+
+  await send(request, `${captureUrl}/hooks/stripe?attempt=1`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-env': 'staging',
+      authorization: 'Bearer one',
+    },
+    data: { id: 'evt_1', amount: 4990, user: { name: 'ana' } },
+  });
+  await send(request, `${captureUrl}/hooks/stripe?attempt=2`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-env': 'prod', authorization: 'Bearer two' },
+    data: { id: 'evt_1', amount: 5990, user: { name: 'ana' } },
+  });
+
+  const rows = page.getByRole('region', { name: 'Captured requests' }).getByRole('button');
+  await expect(rows).toHaveCount(2);
+
+  // The first request to arrive is the one selected on desktop: it becomes A, the newer one B.
+  await page.getByRole('button', { name: /Compare/ }).click();
+  await expect(page.getByText('Choose the request to compare with')).toBeVisible();
+  await rows.nth(0).click();
+
+  await expect(page.getByText('Comparing two requests')).toBeVisible();
+  await expect(page.getByText(/B arrived .* after A/)).toBeVisible();
+
+  const headers = page.getByRole('heading', { name: /Headers/ }).locator('xpath=ancestor::section');
+  await expect(headers.getByText('x-env')).toBeVisible();
+  await expect(headers.getByText('staging')).toBeVisible();
+  await expect(headers.getByText('prod', { exact: true })).toBeVisible();
+  await expect(headers.getByText('not comparable')).toBeVisible();
+
+  const query = page
+    .getByRole('heading', { name: /Query parameters/ })
+    .locator('xpath=ancestor::section');
+  await expect(query.getByText('attempt')).toBeVisible();
+
+  const body = page.getByRole('heading', { name: 'Body' }).locator('xpath=ancestor::section');
+  await expect(body.getByText('amount')).toBeVisible();
+  await expect(body.getByText('5990')).toBeVisible();
+  await expect(body.getByText('4990')).toBeVisible();
+  await expect(body.getByText('user.name')).toHaveCount(0);
+
+  await headers.getByRole('button', { name: 'Reveal sensitive' }).click();
+  await expect(headers.getByText('Bearer one')).toBeVisible();
+  await expect(headers.getByText('Bearer two')).toBeVisible();
+
+  await page.getByRole('button', { name: /Swap/ }).click();
+  await expect(page.getByText(/B arrived .* before A/)).toBeVisible();
+
+  await page.getByRole('button', { name: /Close/ }).click();
+  await expect(page.getByText('Comparing two requests')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Copy as cURL/ })).toBeVisible();
+});
+
+test('Escape leaves comparison picking without changing the selection', async ({
+  page,
+  request,
+}) => {
+  const { captureUrl } = await createBinViaUi(page);
+  await send(request, captureUrl, { method: 'POST', data: 'a' });
+  await expect(page.getByRole('button', { name: /POST/ })).toBeVisible();
+  await page.getByRole('button', { name: /Compare/ }).click();
+  await expect(page.getByText('Choose the request to compare with')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByText('Choose the request to compare with')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Copy as cURL/ })).toBeVisible();
+});
