@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 
 const API = 'http://127.0.0.1:3101';
 const WEB = 'http://127.0.0.1:3100';
