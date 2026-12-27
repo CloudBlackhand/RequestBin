@@ -1,6 +1,7 @@
 import { pathToFileURL } from 'node:url';
 import { ApiError } from './client';
 import { create } from './commands/create';
+import { exportCommand } from './commands/export';
 import { inspect } from './commands/inspect';
 import { listen } from './commands/listen';
 import { replay } from './commands/replay';
@@ -20,6 +21,7 @@ Commands:
   requests [bin]              List the latest captured requests
   inspect <id|latest>         Show one request in full
   replay <id|latest> --to URL Send a captured request again, from this machine
+  export [bin]                Save requests as JSON or HAR (opens in browser devtools)
 
 Common options:
   --api <url>      RequestBin server (default $REQUESTBIN_API_URL or http://localhost:3001)
@@ -30,6 +32,7 @@ Common options:
 create:  --name <text>  --ttl <30m|2h|1d>
 listen:  --forward <url>  --exact  --include-sensitive  --timeout <10s>
 inspect: --reveal  --body-only
+export:  --format <json|har>  --request <id|latest>  --reveal  -o <file>
 replay:  --to <url>  --exact  --method <M>  -H "Name: value"  --data <text>
          --include-sensitive  --timeout <10s>  --fail
 
@@ -37,7 +40,7 @@ Requests are replayed from your own machine, so http://localhost targets work.
 Credential headers (authorization, cookie, api keys) are not sent unless you pass --include-sensitive.
 `;
 
-const COMMANDS = { create, listen, requests, inspect, replay } as const;
+const COMMANDS = { create, listen, requests, inspect, replay, export: exportCommand } as const;
 
 /** Runs the CLI and returns the exit code: 0 success, 1 failure, 2 usage error. */
 export async function main(

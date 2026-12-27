@@ -1,9 +1,10 @@
 'use client';
 
 import { REDACTED_VALUE, type CapturedRequestDetail } from '@requestbin/shared';
-import { AlertTriangle, Eye, EyeOff, GitCompareArrows, Lock } from 'lucide-react';
+import { AlertTriangle, Download, Eye, EyeOff, GitCompareArrows, Lock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { requestToCurl } from '@/lib/curl';
+import { exportRequest } from '@/lib/download';
 import { formatBytes, formatDateTime, formatRelative } from '@/lib/format';
 import { Button, CopyButton, MethodBadge, Skeleton } from '../ui';
 import { BodyView } from './body-view';
@@ -112,6 +113,20 @@ function DetailBody({
               <GitCompareArrows className="size-3.5" aria-hidden /> Compare
             </Button>
           )}
+          <Button
+            size="sm"
+            onClick={() => exportRequest(detail, captureUrl, 'json')}
+            title="Download this request as JSON"
+          >
+            <Download className="size-3.5" aria-hidden /> JSON
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => exportRequest(detail, captureUrl, 'har')}
+            title="Download this request as HAR (opens in browser devtools)"
+          >
+            <Download className="size-3.5" aria-hidden /> HAR
+          </Button>
           <CopyButton text={detail.path} label="Copy path" iconOnly variant="ghost" />
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">

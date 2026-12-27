@@ -228,6 +228,68 @@ describe('requestbin requests / inspect', () => {
   });
 });
 
+describe('requestbin export', () => {
+  async function seed() {
+    const bin = await createBin();
+    await send(`${bin.captureUrl}/first?n=1`, {
+      headers: { 'content-type': 'application/json', authorization: 'Bearer sk_live_secret' },
+      body: '{"n":1}',
+    });
+    await send(`${bin.captureUrl}/second`, { body: 'plain' });
+    return bin;
+  }
+
+  it('exports the whole bin as JSON, oldest first, with credentials hidden', async () => {
+    await seed();
+    const res = await run(['export']);
+    expect(res.code).toBe(0);
+    const doc = JSON.parse(res.out);
+    expect(doc).toMatchObject({ format: 'requestbin-export', version: 1, redacted: true });
+    expect(doc.requests.map((r: { path: string }) => r.path.split('/').pop())).toEqual([
+      'first',
+      'second',
+    ]);
+    expect(res.out).not.toContain('sk_live_secret');
+    expect(res.out).toContain('[REDACTED]');
+  });
+
+  it('includes credentials only with --reveal', async () => {
+    await seed();
+    const res = await run(['export', '--reveal']);
+    expect(res.out).toContain('Bearer sk_live_secret');
+    expect(JSON.parse(res.out).redacted).toBe(false);
+  });
+
+  it('writes a HAR file other tools can read', async () => {
+    const bin = await seed();
+    const file = path.join(home, 'out.har');
+    const res = await run(['export', '--format', 'har', '-o', file]);
+    expect(res).toMatchObject({ code: 0, out: '' });
+    expect(res.err).toContain('Exported 2 requests');
+    const { readFile } = await import('node:fs/promises');
+    const har = JSON.parse(await readFile(file, 'utf8'));
+    expect(har.log.version).toBe('1.2');
+    expect(har.log.entries).toHaveLength(2);
+    expect(har.log.entries[0].request.url).toBe(`${bin.captureUrl}/first?n=1`);
+    expect(har.log.entries[0].request.postData.text).toBe('{"n":1}');
+  });
+
+  it('exports a single request', async () => {
+    await seed();
+    const doc = JSON.parse((await run(['export', '--request', 'latest'])).out);
+    expect(doc.requests).toHaveLength(1);
+    expect(doc.requests[0].path).toContain('/second');
+  });
+
+  it('exports an empty bin and rejects an unknown format', async () => {
+    await createBin();
+    expect(JSON.parse((await run(['export'])).out).requests).toEqual([]);
+    const bad = await run(['export', '--format', 'csv']);
+    expect(bad.code).toBe(2);
+    expect(bad.err).toContain('--format');
+  });
+});
+
 describe('requestbin replay', () => {
   it('sends the captured request to the target without credentials', async () => {
     const bin = await createBin();
