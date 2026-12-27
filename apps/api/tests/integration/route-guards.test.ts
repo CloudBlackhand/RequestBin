@@ -3,7 +3,19 @@ import { buildApp } from '../../src/app';
 import { createBin, createTestApp, testConfig, type TestContext } from './helpers';
 
 /** Routes that anyone may call. Every other route must belong to one bin and need its management token. */
-const PUBLIC = new Set(['POST /api/v1/bins', 'GET /health']);
+const PUBLIC = new Set([
+  'POST /api/v1/bins',
+  'GET /health',
+  'GET /api/v1/auth/config',
+  'POST /api/v1/auth/register',
+  'POST /api/v1/auth/login',
+]);
+/** Account routes that act on the signed-in user and so need a live session. */
+const SESSION = new Set([
+  'GET /api/v1/auth/me',
+  'POST /api/v1/auth/logout',
+  'POST /api/v1/auth/password',
+]);
 const CAPTURE = /^\/b\/:binId(\/\*)?$/;
 const MANAGEMENT = '/api/v1/bins/:binId';
 
@@ -15,7 +27,7 @@ interface Route {
 async function registeredRoutes(): Promise<Route[]> {
   const routes: Route[] = [];
   const app = await buildApp({
-    config: testConfig(),
+    config: testConfig({ AUTH_MODE: 'optional' }),
     onRoute: ({ method, url }) => {
       for (const m of [method].flat()) routes.push({ method: m, url });
     },
@@ -47,7 +59,11 @@ describe('route guards', () => {
     const unclassified = (await registeredRoutes())
       .filter((r) => r.method !== 'HEAD' && r.method !== 'OPTIONS')
       .filter(
-        (r) => !PUBLIC.has(`${r.method} ${r.url}`) && !CAPTURE.test(r.url) && !isManagement(r),
+        (r) =>
+          !PUBLIC.has(`${r.method} ${r.url}`) &&
+          !SESSION.has(`${r.method} ${r.url}`) &&
+          !CAPTURE.test(r.url) &&
+          !isManagement(r),
       )
       .map((r) => `${r.method} ${r.url}`);
     expect(
@@ -105,6 +121,28 @@ describe('route guards', () => {
       }
     }
     expect(await ctx.store.getBin(mine.bin.id)).toMatchObject({ deletedAt: null });
+  });
+
+  it('rejects every session route without a live session', async () => {
+    const app = await createTestApp({ AUTH_MODE: 'optional', RATE_LIMIT_ENABLED: 'false' });
+    try {
+      const routes = (await registeredRoutes()).filter((r) => SESSION.has(`${r.method} ${r.url}`));
+      expect(routes).toHaveLength(SESSION.size);
+      for (const route of routes) {
+        for (const headers of [{}, { authorization: 'Bearer rbs_nope' }]) {
+          const res = await app.app.inject({
+            method: route.method as 'GET',
+            url: route.url,
+            headers,
+            payload: route.method === 'POST' ? {} : undefined,
+          });
+          expect(res.statusCode, `${route.method} ${route.url}`).toBe(401);
+          expect(res.json().error.code).toBe('UNAUTHORIZED');
+        }
+      }
+    } finally {
+      await app.app.close();
+    }
   });
 
   it('tells the owner a bin is deleted or expired on every management route', async () => {

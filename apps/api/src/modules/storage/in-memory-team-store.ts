@@ -14,6 +14,12 @@ export class InMemoryTeamStore implements TeamStore {
     this.users.set(user.id, { ...user });
   }
 
+  async createFirstUser(user: UserRecord) {
+    if (this.users.size > 0) return false;
+    this.users.set(user.id, { ...user });
+    return true;
+  }
+
   async getUserById(id: string) {
     const user = this.users.get(id);
     return user ? { ...user } : null;

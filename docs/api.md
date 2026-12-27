@@ -79,6 +79,8 @@ curl -s -X DELETE "localhost:3001/api/v1/bins/$BIN_ID/response" -H "authorizatio
 | ------ | -------------------------------- | ---------------------------------------------------------------------- |
 | 400    | `INVALID_REQUEST`                | Bad input to a management route                                        |
 | 401    | `UNAUTHORIZED`                   | Missing/invalid token, or unknown bin (indistinguishable on purpose)   |
+| 401    | `INVALID_CREDENTIALS`            | Wrong e-mail or password (accounts only)                               |
+| 403    | `REGISTRATION_CLOSED`            | The first account already exists (accounts only)                       |
 | 404    | `BIN_NOT_FOUND`                  | Capture to an unknown or deleted bin                                   |
 | 404    | `REQUEST_NOT_FOUND`, `NOT_FOUND` | No such request / route                                                |
 | 410    | `BIN_EXPIRED`, `BIN_DELETED`     | The bin expired, or was deleted (management routes with a valid token) |
@@ -87,16 +89,35 @@ curl -s -X DELETE "localhost:3001/api/v1/bins/$BIN_ID/response" -H "authorizatio
 | 431    | `HEADERS_TOO_LARGE`              | Too many or too large headers                                          |
 | 500    | `INTERNAL_ERROR`                 | Unexpected failure                                                     |
 
+## Accounts
+
+Off by default. Set `AUTH_MODE=optional` (or `required`) and the install gains account routes under `/api/v1/auth`; with `off` they answer `404` and nothing else changes. The design is in [ADR 0007](adr/0007-accounts-workspaces-and-roles.md).
+
+| Route                        | What it does                                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/auth/config`    | `{ "mode", "registrationOpen" }`, so a client knows what to show                                         |
+| `POST /api/v1/auth/register` | Creates the **first** account of an empty install and signs it in. After that: `403 REGISTRATION_CLOSED` |
+| `POST /api/v1/auth/login`    | `{ "email", "password" }` gives `{ "token", "expiresAt", "user" }`                                       |
+| `GET /api/v1/auth/me`        | The signed-in user                                                                                       |
+| `POST /api/v1/auth/logout`   | Ends this session                                                                                        |
+| `POST /api/v1/auth/password` | Changes the password; this session stays, all others end                                                 |
+
+Send the token as `Authorization: Bearer rbs_...`. Sessions last `SESSION_TTL_SECONDS` (7 days). Passwords are 10 to 128 characters and stored as scrypt hashes with their parameters (`PASSWORD_SCRYPT_LOG_N`, default 15); a hash made with a lower cost is upgraded on the next sign-in. A wrong password and an unknown e-mail give the same `401 INVALID_CREDENTIALS` and take the same work. Sign-in attempts are limited per address (`RATE_LIMIT_AUTH_MAX`) and per account (`RATE_LIMIT_LOGIN_ACCOUNT_MAX`) in each rate-limit window.
+
+Workspaces, roles and API keys build on this and arrive in the next releases.
+
 ## Rate limits
 
 Fixed windows of `RATE_LIMIT_WINDOW_SECONDS` (default 60), counted in memory per API instance:
 
-| Scope                      | Default | Variable                     |
-| -------------------------- | ------- | ---------------------------- |
-| Captures per bin           | 60      | `RATE_LIMIT_MAX_REQUESTS`    |
-| Captures per source IP     | 300     | `RATE_LIMIT_IP_MAX_REQUESTS` |
-| Bin creation per source IP | 20      | `RATE_LIMIT_BIN_CREATE_MAX`  |
-| Management calls per IP    | 600     | `RATE_LIMIT_MANAGEMENT_MAX`  |
+| Scope                      | Default | Variable                       |
+| -------------------------- | ------- | ------------------------------ |
+| Captures per bin           | 60      | `RATE_LIMIT_MAX_REQUESTS`      |
+| Captures per source IP     | 300     | `RATE_LIMIT_IP_MAX_REQUESTS`   |
+| Bin creation per source IP | 20      | `RATE_LIMIT_BIN_CREATE_MAX`    |
+| Management calls per IP    | 600     | `RATE_LIMIT_MANAGEMENT_MAX`    |
+| Sign-in and sign-up per IP | 20      | `RATE_LIMIT_AUTH_MAX`          |
+| Sign-in per account        | 10      | `RATE_LIMIT_LOGIN_ACCOUNT_MAX` |
 
 `/health` is never limited. Set `RATE_LIMIT_ENABLED=false` to turn limiting off. Behind a reverse proxy, set `TRUST_PROXY=true` so limits apply per client, not per proxy. Do the opposite when the API is reachable directly: with `TRUST_PROXY=true`, any client can forge `X-Forwarded-For` and sidestep the per-IP limits, and with `false` behind a proxy every visitor shares the proxy's limit.
 

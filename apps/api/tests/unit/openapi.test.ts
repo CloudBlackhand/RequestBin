@@ -23,7 +23,7 @@ describe('docs/openapi.yaml', () => {
   it('documents exactly the routes the server registers', async () => {
     const registered = new Set<string>();
     const app = await buildApp({
-      config: testConfig(),
+      config: testConfig({ AUTH_MODE: 'optional' }),
       onRoute: ({ method, url }) => {
         for (const m of [method].flat()) registered.add(`${m.toLowerCase()} ${toOpenApiPath(url)}`);
       },

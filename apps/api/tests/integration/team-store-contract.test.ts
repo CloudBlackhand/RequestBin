@@ -82,6 +82,23 @@ describe.each(availableStoreKinds())('TeamStore contract: users and sessions (%s
       expect(await store.countUsers()).toBe(1);
     });
 
+    it('creates the first user only on an empty install', async () => {
+      expect(await store.createFirstUser(user('usr_1', 'first@example.com'))).toBe(true);
+      expect(await store.createFirstUser(user('usr_2', 'second@example.com'))).toBe(false);
+      expect(await store.countUsers()).toBe(1);
+      expect(await store.getUserByEmail('second@example.com')).toBeNull();
+    });
+
+    it('lets exactly one of several concurrent first sign-ups become the first user', async () => {
+      const results = await Promise.all(
+        Array.from({ length: 8 }, (_, i) =>
+          store.createFirstUser(user(`usr_${i}`, `first${i}@example.com`)),
+        ),
+      );
+      expect(results.filter(Boolean)).toHaveLength(1);
+      expect(await store.countUsers()).toBe(1);
+    });
+
     it('updates a password hash', async () => {
       await store.createUser(user('usr_1', 'ana@example.com'));
       await store.setPasswordHash('usr_1', 'scrypt$15$8$1$new$hash');

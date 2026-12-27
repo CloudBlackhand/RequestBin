@@ -11,12 +11,15 @@ info:
     * **Management** (`/api/v1/...`) requires the bin's management token as `Authorization: Bearer <token>`. The token is returned once, when the bin is created, and stored only as a hash.
 
     Unknown bins and wrong tokens are indistinguishable on management routes (both `401`).
+
+    **Accounts** (`/api/v1/auth/...`) exist only when the install sets `AUTH_MODE` to `optional` or `required`; with the default `off` those routes answer `404`. A signed-in caller sends the session token as `Authorization: Bearer <token>`.
     Every error uses the shape `{ "error": { "code": "...", "message": "..." } }`.
     Rate limits answer `429` with a `Retry-After` header.
 servers:
   - url: http://localhost:3001
     description: Local development
 tags:
+  - name: Accounts
   - name: Bins
   - name: Requests
   - name: Realtime
@@ -38,6 +41,122 @@ paths:
                 required: [status]
                 properties:
                   status: { type: string, enum: [ok] }
+  /api/v1/auth/config:
+    get:
+      tags: [Accounts]
+      summary: How this install handles accounts
+      operationId: authConfig
+      description: |
+        Only exists when `AUTH_MODE` is `optional` or `required`. `registrationOpen` is true until the
+        first account is created.
+      responses:
+        '200':
+          description: The mode and whether the first account can still be created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AuthConfig' }
+  /api/v1/auth/register:
+    post:
+      tags: [Accounts]
+      summary: Create the first account
+      operationId: register
+      description: |
+        Open only while the install has no accounts; the first account signs itself up and is signed in.
+        After that the answer is `403 REGISTRATION_CLOSED`. Passwords are 10 to 128 characters.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegisterInput' }
+      responses:
+        '201':
+          description: The account was created and a session started. The token is shown once.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedIn' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '403':
+          description: Registration is closed (`REGISTRATION_CLOSED`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/login:
+    post:
+      tags: [Accounts]
+      summary: Sign in
+      operationId: login
+      description: |
+        A wrong password and an unknown e-mail give the same `401 INVALID_CREDENTIALS`. Attempts are
+        limited per address and per account.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginInput' }
+      responses:
+        '200':
+          description: 'Signed in. Send the token as `Authorization: Bearer <token>`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SignedIn' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401':
+          description: Wrong e-mail or password (`INVALID_CREDENTIALS`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/me:
+    get:
+      tags: [Accounts]
+      summary: The signed-in user
+      operationId: me
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: The user behind the session.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user: { $ref: '#/components/schemas/PublicUser' }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/logout:
+    post:
+      tags: [Accounts]
+      summary: Sign out
+      operationId: logout
+      description: Ends this session only.
+      security: [{ session: [] }]
+      responses:
+        '204': { description: The session ended }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/auth/password:
+    post:
+      tags: [Accounts]
+      summary: Change the password
+      operationId: changePassword
+      description: Keeps this session and ends every other session of the account.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PasswordInput' }
+      responses:
+        '204': { description: The password changed }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401':
+          description: Not signed in (`UNAUTHORIZED`) or the current password is wrong (`INVALID_CREDENTIALS`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ApiError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/bins:
     post:
       tags: [Bins]
@@ -290,6 +409,10 @@ components:
       type: http
       scheme: bearer
       description: The `managementToken` returned when the bin was created.
+    session:
+      type: http
+      scheme: bearer
+      description: A session token from `/api/v1/auth/login` or `/api/v1/auth/register`.
   parameters:
     BinId:
       name: binId
@@ -304,6 +427,11 @@ components:
           schema: { $ref: '#/components/schemas/ApiError' }
     Unauthorized:
       description: Missing or invalid management credential, or unknown bin.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    SignInRequired:
+      description: No session, or it expired or was ended.
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
@@ -374,6 +502,46 @@ components:
     options: *capture-op
     head: *capture-op
   schemas:
+    AuthConfig:
+      type: object
+      required: [mode, registrationOpen]
+      properties:
+        mode: { type: string, enum: [optional, required] }
+        registrationOpen: { type: boolean }
+    PublicUser:
+      type: object
+      required: [id, email, name, createdAt]
+      properties:
+        id: { type: string }
+        email: { type: string, format: email }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+    SignedIn:
+      type: object
+      required: [token, expiresAt, user]
+      properties:
+        token: { type: string, description: 'A session token (`rbs_...`), shown once.' }
+        expiresAt: { type: string, format: date-time }
+        user: { $ref: '#/components/schemas/PublicUser' }
+    RegisterInput:
+      type: object
+      required: [email, name, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        name: { type: string, minLength: 1, maxLength: 100 }
+        password: { type: string, minLength: 10, maxLength: 128 }
+    LoginInput:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, maxLength: 254 }
+        password: { type: string, maxLength: 128 }
+    PasswordInput:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword: { type: string, maxLength: 128 }
+        newPassword: { type: string, minLength: 10, maxLength: 128 }
     ApiError:
       type: object
       required: [error]
@@ -387,6 +555,8 @@ components:
               enum:
                 - INVALID_REQUEST
                 - UNAUTHORIZED
+                - INVALID_CREDENTIALS
+                - REGISTRATION_CLOSED
                 - BIN_NOT_FOUND
                 - REQUEST_NOT_FOUND
                 - NOT_FOUND

@@ -19,13 +19,19 @@ import { EventBus } from './modules/realtime/events';
 import { toSummary } from './modules/requests/serializers';
 import { sseRoutes } from './modules/realtime/sse-routes';
 import { InMemoryStore } from './modules/storage/in-memory-store';
+import { InMemoryTeamStore } from './modules/storage/in-memory-team-store';
+import type { TeamStore } from './modules/storage/team-types';
 import type { BinStore } from './modules/storage/types';
+import { authRoutes } from './modules/auth/auth-routes';
+import { AuthService } from './modules/auth/auth-service';
 
 const MANAGEMENT_BODY_LIMIT_BYTES = 64 * 1024;
 
 export interface BuildAppOptions {
   config: Config;
   store?: BinStore;
+  /** Accounts and sessions. Used only when `AUTH_MODE` is not `off`. */
+  teamStore?: TeamStore;
   clock?: Clock;
   logger?: FastifyServerOptions['logger'];
   /** Send structured logs to a stream instead of stdout (used by tests). */
@@ -44,6 +50,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const { config } = options;
   const clock = options.clock ?? (() => new Date());
   const store = options.store ?? new InMemoryStore();
+  const teamStore = options.teamStore ?? new InMemoryTeamStore();
 
   const requestTimeoutMs = config.REQUEST_TIMEOUT_SECONDS * 1000;
 
@@ -102,6 +109,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     }
   });
 
+  let limitAccount: (key: string) => void = () => undefined;
   if (config.RATE_LIMIT_ENABLED) {
     const windowMs = config.RATE_LIMIT_WINDOW_SECONDS * 1000;
     const nowMs = () => clock().getTime();
@@ -109,10 +117,13 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     const captureIp = new RateLimiter(config.RATE_LIMIT_IP_MAX_REQUESTS, windowMs, nowMs);
     const createBin = new RateLimiter(config.RATE_LIMIT_BIN_CREATE_MAX, windowMs, nowMs);
     const management = new RateLimiter(config.RATE_LIMIT_MANAGEMENT_MAX, windowMs, nowMs);
+    const authIp = new RateLimiter(config.RATE_LIMIT_AUTH_MAX, windowMs, nowMs);
+    const loginAccount = new RateLimiter(config.RATE_LIMIT_LOGIN_ACCOUNT_MAX, windowMs, nowMs);
     const enforce = (limiter: RateLimiter, key: string) => {
       const decision = limiter.hit(key);
       if (!decision.allowed) throw errors.rateLimited(decision.retryAfterSeconds);
     };
+    limitAccount = (key) => enforce(loginAccount, key);
 
     app.addHook('onRequest', async (req) => {
       const path = req.url.split('?')[0] ?? '';
@@ -123,6 +134,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       } else if (path.startsWith('/api/')) {
         enforce(management, req.ip);
         if (req.method === 'POST' && path === '/api/v1/bins') enforce(createBin, req.ip);
+        const signingIn = path === '/api/v1/auth/login' || path === '/api/v1/auth/register';
+        if (req.method === 'POST' && signingIn) enforce(authIp, req.ip);
       }
     });
   }
@@ -184,6 +197,10 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const capture = new CaptureService(store, config, createRequestIdFactory(), clock, bus);
 
   app.get('/health', async () => ({ status: 'ok' }));
+  if (config.AUTH_MODE !== 'off') {
+    const auth = new AuthService(teamStore, config, clock);
+    await app.register(authRoutes, { auth, config, limitAccount });
+  }
   await app.register(binRoutes, { bins, queries, store, bus });
   await app.register(sseRoutes, {
     bins,

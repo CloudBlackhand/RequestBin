@@ -8,6 +8,7 @@ All notable changes to RequestBin are documented here. The format is based on
 
 ### Added
 
+- **Accounts (first part of v2.0)**: with `AUTH_MODE=optional` or `required`, the first account of an install can sign itself up, and accounts can sign in, out and change their password through `/api/v1/auth/...`. Passwords are scrypt hashes, sessions are opaque tokens stored hashed, sign-in is rate limited per address and per account. The default, `off`, changes nothing. Workspaces, roles and API keys follow (#57).
 - **CI smoke test for two API containers** on one PostgreSQL, started together on an empty database: realtime in both directions, shared data, clear and delete announced across instances (#51).
 - **Export a whole bin from the dashboard**: an Export button in the bin header saves every request as JSON or HAR, with progress and cancel. Credentials are masked unless you tick the box (#49).
 - **Edit and replay from the dashboard**: change the method, headers and body of a captured request, then copy it as a `curl` command. Nothing is sent by the server or the browser, credentials are left out unless you add them, and the bin's own URL is refused. The replay planning moved to the shared package, so the CLI and the dashboard use the same code (#47).

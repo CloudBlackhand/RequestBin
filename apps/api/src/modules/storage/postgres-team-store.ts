@@ -25,6 +25,19 @@ export class PostgresTeamStore implements TeamStore {
     }
   }
 
+  async createFirstUser(user: UserRecord) {
+    return this.db.transaction(async (tx) => {
+      // Sign-ups queue here, so two of them cannot both find the table empty.
+      await tx.execute(
+        sql`SELECT pg_advisory_xact_lock(hashtextextended('requestbin:first-user', 0))`,
+      );
+      const [row] = await tx.select({ n: sql<number>`count(*)::int` }).from(users);
+      if ((row?.n ?? 0) > 0) return false;
+      await tx.insert(users).values(user);
+      return true;
+    });
+  }
+
   async getUserById(id: string) {
     const [row] = await this.db.select().from(users).where(eq(users.id, id)).limit(1);
     return row ?? null;

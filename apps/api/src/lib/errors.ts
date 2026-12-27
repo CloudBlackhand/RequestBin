@@ -14,6 +14,10 @@ export const errors = {
     new AppError(400, 'INVALID_REQUEST', message),
   unauthorized: () =>
     new AppError(401, 'UNAUTHORIZED', 'Missing or invalid management credential.'),
+  invalidCredentials: () => new AppError(401, 'INVALID_CREDENTIALS', 'Wrong e-mail or password.'),
+  signInRequired: () => new AppError(401, 'UNAUTHORIZED', 'Sign in to continue.'),
+  registrationClosed: () =>
+    new AppError(403, 'REGISTRATION_CLOSED', 'Registration is by invitation.'),
   binNotFound: () => new AppError(404, 'BIN_NOT_FOUND', 'Bin not found.'),
   requestNotFound: () => new AppError(404, 'REQUEST_NOT_FOUND', 'Request not found.'),
   binExpired: () => new AppError(410, 'BIN_EXPIRED', 'This bin has expired.'),
