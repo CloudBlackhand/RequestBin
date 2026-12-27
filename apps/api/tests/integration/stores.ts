@@ -6,6 +6,9 @@ import { createDatabase, MIGRATIONS_FOLDER, runMigrations } from '../../src/db/c
 import * as schema from '../../src/db/schema';
 import { InMemoryStore } from '../../src/modules/storage/in-memory-store';
 import { PostgresStore, type Database } from '../../src/modules/storage/postgres-store';
+import { InMemoryTeamStore } from '../../src/modules/storage/in-memory-team-store';
+import { PostgresTeamStore } from '../../src/modules/storage/postgres-team-store';
+import type { TeamStore } from '../../src/modules/storage/team-types';
 import type { BinStore } from '../../src/modules/storage/types';
 
 export type StoreKind = 'memory' | 'pglite' | 'pg';
@@ -15,7 +18,7 @@ let rawPglite: PGlite | undefined;
 let pgDatabase: ReturnType<typeof createDatabase> | undefined;
 
 async function resetTables(db: Database) {
-  await db.execute(sql`TRUNCATE TABLE bins CASCADE`);
+  await db.execute(sql`TRUNCATE TABLE bins, users CASCADE`);
 }
 
 export async function createStore(kind: StoreKind): Promise<BinStore> {
@@ -38,6 +41,13 @@ export async function createStore(kind: StoreKind): Promise<BinStore> {
   }
   await resetTables(pgDatabase.db);
   return new PostgresStore(pgDatabase.db);
+}
+
+/** A team store on the same database as `createStore(kind)`, emptied. */
+export async function createTeamStore(kind: StoreKind): Promise<TeamStore> {
+  if (kind === 'memory') return new InMemoryTeamStore();
+  await createStore(kind);
+  return new PostgresTeamStore(kind === 'pglite' ? pglite! : pgDatabase!.db);
 }
 
 /** The PGlite behind the pglite store. Call createStore('pglite') first. */
