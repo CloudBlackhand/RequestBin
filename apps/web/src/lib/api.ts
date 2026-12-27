@@ -5,6 +5,7 @@ import type {
   CapturedRequestDetail,
   CreateBinResponse,
   RequestListResponse,
+  SearchResponse,
 } from '@requestbin/shared';
 
 export const API_BASE_URL = (
@@ -61,6 +62,11 @@ export const api = {
     if (opts.cursor) q.set('cursor', opts.cursor);
     return request<RequestListResponse>(`/api/v1/bins/${id}/requests?${q}`, { token });
   },
+  searchRequests: (id: string, token: string, q: string, limit = 100) =>
+    request<SearchResponse>(
+      `/api/v1/bins/${id}/search?${new URLSearchParams({ q, limit: String(limit) })}`,
+      { token },
+    ),
   getRequest: (id: string, requestId: string, token: string, redact = true) =>
     request<CapturedRequestDetail>(
       `/api/v1/bins/${id}/requests/${requestId}?redact=${redact ? 'true' : 'false'}`,

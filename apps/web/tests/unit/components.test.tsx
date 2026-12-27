@@ -388,6 +388,64 @@ describe('RequestList', () => {
     expect(screen.getByText(/No requests match/)).toBeTruthy();
   });
 
+  it('adds server matches from headers and bodies, says where, and keeps method/path matches', () => {
+    const older: RequestSummary = {
+      id: 'req_1',
+      method: 'PUT',
+      path: '/b/bin_x/elsewhere',
+      contentType: 'text/plain',
+      sizeBytes: 5,
+      receivedAt: new Date().toISOString(),
+    };
+    const searchResults = {
+      status: 'ready' as const,
+      truncated: false,
+      hits: new Map([
+        ['req_1', { ...older, matches: ['body' as const, 'headers' as const] }],
+        ['req_3', { ...items[0]!, matches: ['path' as const] }],
+      ]),
+    };
+    render(
+      <RequestList {...props} items={[...items]} search="stripe" searchResults={searchResults} />,
+    );
+    expect(screen.getByText(/found in body, headers/)).toBeTruthy();
+    expect(screen.getByText('/elsewhere')).toBeTruthy();
+    expect(screen.getByText('/hooks/stripe')).toBeTruthy();
+    expect(screen.queryByText(/found in path/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /GET/ })).toBeNull();
+  });
+
+  it('reports search progress, failure and truncation', () => {
+    const base = { hits: new Map(), truncated: false };
+    const { rerender } = render(
+      <RequestList
+        {...props}
+        items={items}
+        search="abc"
+        searchResults={{ ...base, status: 'loading' }}
+      />,
+    );
+    expect(screen.getByText(/Searching headers and bodies/)).toBeTruthy();
+    rerender(
+      <RequestList
+        {...props}
+        items={items}
+        search="abc"
+        searchResults={{ ...base, status: 'error' }}
+      />,
+    );
+    expect(screen.getByText(/search is unavailable/)).toBeTruthy();
+    rerender(
+      <RequestList
+        {...props}
+        items={items}
+        search="abc"
+        searchResults={{ ...base, status: 'ready', truncated: true }}
+      />,
+    );
+    expect(screen.getByText(/newest matches only/)).toBeTruthy();
+  });
+
   it('shows the empty state, loading skeletons and the paused banner', () => {
     const { rerender } = render(<RequestList {...props} items={[]} />);
     expect(screen.getByText('No requests yet.')).toBeTruthy();

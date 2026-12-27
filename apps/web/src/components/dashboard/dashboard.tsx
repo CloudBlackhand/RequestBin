@@ -15,6 +15,7 @@ import { RequestList } from './request-list';
 import { DeletedState, ErrorState, ExpiredState, FullPageState, UnauthorizedState } from './states';
 import { useBinDashboard, type Connection } from './use-bin-dashboard';
 import { useRequestDetail } from './use-request-detail';
+import { useRequestSearch } from './use-request-search';
 import { Spinner } from '../ui';
 
 function useNow(intervalMs: number): number {
@@ -105,6 +106,13 @@ export function Dashboard({ binId }: { binId: string }) {
 
   const d = useBinDashboard(binId, paused);
   const detail = useRequestDetail(binId, d.token, selectedId, reveal, detailRetry);
+
+  const searchResults = useRequestSearch(
+    binId,
+    d.token,
+    search,
+    `${d.items.length}:${d.items[0]?.id ?? ''}`,
+  );
 
   useEffect(() => setReveal(false), [selectedId]);
 
@@ -234,6 +242,7 @@ export function Dashboard({ binId }: { binId: string }) {
             hasMore={d.nextCursor !== null}
             loadingMore={d.loadingMore}
             onLoadMore={d.loadMore}
+            searchResults={searchResults}
           />
         </aside>
 
