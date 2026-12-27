@@ -1,3 +1,4 @@
+import { AccountNav } from '@/components/auth/account-nav';
 import { CreateBin } from '@/components/create-bin';
 import { Logo, ThemeToggle } from '@/components/ui';
 
@@ -6,7 +7,10 @@ export default function HomePage() {
     <div className="flex min-h-full flex-col">
       <header className="flex h-12 items-center justify-between border-b border-line bg-surface px-4 sm:px-6">
         <Logo />
-        <ThemeToggle />
+        <div className="flex items-center gap-2">
+          <AccountNav />
+          <ThemeToggle />
+        </div>
       </header>
       <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center px-4 py-12">
         <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">

@@ -31,6 +31,9 @@ export default defineConfig({
         API_BASE_URL: API_URL,
         PUBLIC_BASE_URL: WEB_URL,
         CLEANUP_INTERVAL_SECONDS: '3600',
+        // The team features run next to the anonymous flow; the anonymous spec keeps working.
+        AUTH_MODE: 'optional',
+        RATE_LIMIT_ENABLED: 'false',
       },
     },
     {

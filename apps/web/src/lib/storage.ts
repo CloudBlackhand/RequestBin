@@ -41,9 +41,12 @@ export function forgetBin(id: string): void {
   localStorage.setItem(KEY, JSON.stringify(read().filter((b) => b.id !== id)));
 }
 
-export function tokenFromHash(hash: string): string | null {
+export function tokenFromHash(hash: string, prefixes: string[] = ['mgt_']): string | null {
   const value = new URLSearchParams(hash.replace(/^#/, '')).get('token');
-  return value && /^mgt_[A-Za-z0-9_-]+$/.test(value) ? value : null;
+  if (!value) return null;
+  return prefixes.some((p) => value.startsWith(p)) && /^[a-z]+_[A-Za-z0-9_-]+$/.test(value)
+    ? value
+    : null;
 }
 
 const REPLAY_TARGET_KEY = 'requestbin:replayTarget';

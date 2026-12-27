@@ -11,6 +11,7 @@ import { CompareView } from './compare-view';
 import { EndpointBar } from './endpoint-bar';
 import { RequestDetail } from './request-detail';
 import { ExportDialog } from './export-dialog';
+import { ShareDialog } from './share-dialog';
 import { ReplayDialog } from './replay-dialog';
 import { ResponseDialog } from './response-dialog';
 import { RequestList } from './request-list';
@@ -96,11 +97,18 @@ export function Dashboard({ binId }: { binId: string }) {
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [reveal, setReveal] = useState(false);
+
+  // Deep links (?request=req_…) preselect a request — search results in a workspace point here.
+  useEffect(() => {
+    const preselect = new URLSearchParams(window.location.search).get('request');
+    if (preselect && /^req_[A-Za-z0-9_-]+$/.test(preselect)) setSelectedId(preselect);
+  }, []);
   const [detailRetry, setDetailRetry] = useState(0);
   const [confirm, setConfirm] = useState<'clear' | 'delete' | null>(null);
   const [responseOpen, setResponseOpen] = useState(false);
   const [replayOpen, setReplayOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   // `picking`: A is chosen, waiting for B. `viewing`: both chosen.
   const [compare, setCompare] = useState<
     { step: 'picking'; a: string } | { step: 'viewing'; a: string; b: string } | null
@@ -158,7 +166,12 @@ export function Dashboard({ binId }: { binId: string }) {
   }
 
   const bin = d.bin!;
-  const accessLink = `${window.location.origin}/dashboard/${bin.id}#token=${d.token}`;
+  // Anonymous bins share full access through the management-token link. Workspace bins
+  // must not: the fragment would carry the sign-in session of whoever copies it.
+  const accessLink =
+    bin.workspaceId === null
+      ? `${window.location.origin}/dashboard/${bin.id}#token=${d.token}`
+      : null;
   const loading = d.phase.kind === 'loading';
 
   function selectRequest(id: string) {
@@ -222,6 +235,7 @@ export function Dashboard({ binId }: { binId: string }) {
         response={bin.response}
         onEditResponse={() => setResponseOpen(true)}
         onExport={() => setExportOpen(true)}
+        onShare={() => setShareOpen(true)}
         onClear={() => setConfirm('clear')}
         onDelete={() => setConfirm('delete')}
       />
@@ -323,6 +337,9 @@ export function Dashboard({ binId }: { binId: string }) {
         onCancel={() => setConfirm(null)}
         onConfirm={() => runAction('delete')}
       />
+      {shareOpen && d.token && (
+        <ShareDialog binId={bin.id} token={d.token} onClose={() => setShareOpen(false)} />
+      )}
       {exportOpen && d.token && (
         <ExportDialog
           binId={bin.id}

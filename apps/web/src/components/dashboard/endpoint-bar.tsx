@@ -1,7 +1,7 @@
 'use client';
 
 import type { BinResponse } from '@requestbin/shared';
-import { Download, SlidersHorizontal, Terminal, Trash2, X } from 'lucide-react';
+import { Download, Share2, SlidersHorizontal, Terminal, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { sampleCurl } from '@/lib/curl';
 import { Button, CopyButton } from '../ui';
@@ -13,15 +13,18 @@ export function EndpointBar({
   response,
   onEditResponse,
   onExport,
+  onShare,
   onClear,
   onDelete,
 }: {
   captureUrl: string;
-  accessLink: string;
+  /** null for workspace bins: the link would carry the account credential. */
+  accessLink: string | null;
   requestCount: number;
   response: BinResponse | null;
   onEditResponse: () => void;
   onExport: () => void;
+  onShare: () => void;
   onClear: () => void;
   onDelete: () => void;
 }) {
@@ -64,7 +67,12 @@ export function EndpointBar({
               </span>
             )}
           </Button>
-          <CopyButton text={accessLink} label="Access link" size="md" variant="secondary" />
+          {accessLink && (
+            <CopyButton text={accessLink} label="Access link" size="md" variant="secondary" />
+          )}
+          <Button onClick={onShare}>
+            <Share2 className="size-3.5" aria-hidden /> Share
+          </Button>
           <Button onClick={onExport} disabled={requestCount === 0}>
             <Download className="size-3.5" aria-hidden /> Export
           </Button>
