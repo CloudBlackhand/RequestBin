@@ -26,6 +26,22 @@ export interface SessionRecord {
   userAgent: string | null;
 }
 
+export interface ApiKeyRecord {
+  id: string;
+  workspaceId: string;
+  name: string;
+  /** Never more than member: a leaked key must not manage people or mint more keys. */
+  role: 'viewer' | 'member';
+  /** SHA-256 of the key. The key itself is shown once, at creation, and never stored. */
+  tokenHash: string;
+  /** Who created it. Null when that account was removed; the key itself lives on. */
+  createdBy: string | null;
+  createdAt: Date;
+  /** Null means it does not expire on its own. */
+  expiresAt: Date | null;
+  revokedAt: Date | null;
+}
+
 /** Accounts and everything that hangs off them. Grows with each part of the teams work. */
 export interface TeamStore extends WorkspaceStore {
   /** Rejects with EmailTakenError when the e-mail is in use, in any letter case. */
@@ -49,6 +65,13 @@ export interface TeamStore extends WorkspaceStore {
   deleteUserSessions(userId: string): Promise<void>;
   /** Removes sessions that expired at or before the cutoff and returns how many went. */
   deleteExpiredSessions(cutoff: Date): Promise<number>;
+
+  createApiKey(key: ApiKeyRecord): Promise<void>;
+  getApiKeyByTokenHash(tokenHash: string): Promise<ApiKeyRecord | null>;
+  /** Every key of the workspace, newest first, revoked ones included: admins see what existed. */
+  listApiKeys(workspaceId: string): Promise<ApiKeyRecord[]>;
+  /** Revokes a key of that workspace. False when it does not exist there or is already revoked. */
+  revokeApiKey(workspaceId: string, keyId: string, now: Date): Promise<boolean>;
 }
 
 export interface WorkspaceRecord {

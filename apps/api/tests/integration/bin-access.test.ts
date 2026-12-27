@@ -258,6 +258,66 @@ describe('bin routes', () => {
         ctx.clock.now = created;
         expect([e.statusCode, e.json().error.code]).toEqual([410, 'BIN_EXPIRED']);
       });
+
+      for (const keyRole of ['member', 'viewer'] as const) {
+        const keyCanWrite = keyRole === 'member';
+        const allowed = rule.need === 'read' || keyCanWrite;
+        if (rule.stream && allowed) continue; // streams with a key are covered in the realtime test
+        it(`${allowed ? 'lets' : 'stops'} a ${keyRole} API key, like a ${keyRole}`, async () => {
+          const { workspaceId, bin } = await fixture();
+          const made = await call('POST', `/api/v1/workspaces/${workspaceId}/keys`, tokens.owner, {
+            name: 'ci',
+            role: keyRole,
+          });
+          const res = await call(method, path(bin.id), made.json().token, rule.body);
+          if (allowed) {
+            expect([200, 204, 404], `${keyRole} key: ${res.body}`).toContain(res.statusCode);
+          } else {
+            expect(res.statusCode).toBe(403);
+            expect((await ctx.store.getBin(bin.id))?.deletedAt).toBeNull();
+          }
+        });
+      }
+
+      it('turns away keys of another workspace, revoked keys and keys on anonymous bins', async () => {
+        const { workspaceId, bin } = await fixture();
+        const mine = await call('POST', `/api/v1/workspaces/${workspaceId}/keys`, tokens.owner, {
+          name: 'ci',
+          role: 'member',
+        });
+        const key = mine.json().token as string;
+        const elsewhere = (await call('GET', '/api/v1/workspaces', tokens.outsider)).json().items[0]
+          .id as string;
+        const foreign = await call(
+          'POST',
+          `/api/v1/workspaces/${elsewhere}/keys`,
+          tokens.outsider,
+          { name: 'other', role: 'member' },
+        );
+        const anonymous = (await createBin(ctx.app)).bin;
+
+        const attempts: [string, string][] = [
+          ['foreign key', foreign.json().token],
+          ['garbage key', 'rbk_doesnotexist'],
+        ];
+        for (const [why, token] of attempts) {
+          const res = await call(method, path(bin.id), token, rule.body);
+          expect(res.statusCode, why).toBe(401);
+        }
+        // A key never opens an anonymous bin, not even with write access.
+        expect((await call(method, path(anonymous.id), key, rule.body)).statusCode).toBe(401);
+        // Once revoked, the same key is just a bad credential, on the very next call.
+        if (!rule.stream) {
+          const before = await call(method, path(bin.id), key, rule.body);
+          expect([200, 204, 403, 404]).toContain(before.statusCode);
+        }
+        await call(
+          'DELETE',
+          `/api/v1/workspaces/${workspaceId}/keys/${mine.json().id}`,
+          tokens.owner,
+        );
+        expect((await call(method, path(bin.id), key, rule.body)).statusCode).toBe(401);
+      });
     });
   }
 });
@@ -350,5 +410,28 @@ describe('live stream of a workspace bin', () => {
     expect((await viewer.next()).event).toBe('deleted');
     viewer.close();
     member.close();
+  });
+
+  it('opens for an API key, and closes for a revoked one on reconnect', async () => {
+    const { workspaceId, bin } = await fixture();
+    const made = await call('POST', `/api/v1/workspaces/${workspaceId}/keys`, tokens.owner, {
+      name: 'ci',
+      role: 'viewer',
+    });
+    const key = made.json();
+    const baseUrl = await ctx.app.listen({ port: 0, host: '127.0.0.1' });
+
+    const stream = await openStream(baseUrl, bin.id, { authorization: `Bearer ${key.token}` });
+    expect((await stream.next()).event).toBe('ready');
+    await fetch(`${baseUrl}/b/${bin.id}`, { method: 'POST', body: 'live' });
+    expect((await stream.next()).event).toBe('request');
+    stream.close();
+
+    await call('DELETE', `/api/v1/workspaces/${workspaceId}/keys/${key.id}`, tokens.owner);
+    const denied = await fetch(`${baseUrl}/api/v1/bins/${bin.id}/events`, {
+      headers: { authorization: `Bearer ${key.token}` },
+    });
+    expect(denied.status).toBe(401);
+    await denied.body?.cancel();
   });
 });

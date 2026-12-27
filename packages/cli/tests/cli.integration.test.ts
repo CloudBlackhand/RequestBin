@@ -697,3 +697,101 @@ describe('requestbin (general)', () => {
     expect(res.err).toContain('Could not reach');
   });
 });
+
+describe('requestbin with a workspace API key', () => {
+  let teamApi: ChildProcess;
+  let teamApiUrl = '';
+
+  beforeAll(async () => {
+    const port = await freePort();
+    teamApiUrl = `http://127.0.0.1:${port}`;
+    const inherited = { ...process.env };
+    delete inherited.DATABASE_URL;
+    teamApi = spawn(process.execPath, ['--import', 'tsx', apiEntry], {
+      env: {
+        ...inherited,
+        NODE_ENV: 'development',
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        API_BASE_URL: teamApiUrl,
+        PUBLIC_BASE_URL: 'http://127.0.0.1:3100',
+        RATE_LIMIT_ENABLED: 'false',
+        AUTH_MODE: 'optional',
+      },
+      stdio: 'ignore',
+    });
+    let up = false;
+    const deadline = Date.now() + 30_000;
+    while (!up && Date.now() < deadline) {
+      up = await fetch(`${teamApiUrl}/health`).then(
+        (r) => r.ok,
+        () => false,
+      );
+      if (!up) await new Promise((r) => setTimeout(r, 100));
+    }
+    if (!up) throw new Error('The team test API did not start');
+  });
+
+  afterAll(() => teamApi?.kill());
+
+  const post = async (
+    url: string,
+    token: string | undefined,
+    payload?: object,
+  ): Promise<{ status: number; body: { token: string; id: string } }> => {
+    const res = await fetch(`${teamApiUrl}${url}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+      },
+      ...(payload ? { body: JSON.stringify(payload) } : {}),
+    });
+    const body = (await res.json().catch(() => ({}))) as { token: string; id: string };
+    return { status: res.status, body };
+  };
+
+  it('reads a workspace bin through the key, and fails the moment it is revoked', async () => {
+    const reg = await post('/api/v1/auth/register', undefined, {
+      email: 'owner@example.com',
+      name: 'Owner',
+      password: 'correct horse battery staple',
+    });
+    const session = reg.body.token as string;
+    const ws = await post('/api/v1/workspaces', session, { name: 'Team' });
+    const binRes = await post('/api/v1/bins', session, { workspaceId: ws.body.id });
+    const bin = binRes.body as unknown as {
+      id: string;
+      captureUrl: string;
+      managementToken: string | null;
+    };
+    expect(bin.managementToken).toBeNull();
+    const keyRes = await post(`/api/v1/workspaces/${ws.body.id}/keys`, session, {
+      name: 'cli',
+      role: 'member',
+    });
+    const key = keyRes.body as unknown as { id: string; token: string };
+
+    await send(bin.captureUrl, {
+      body: '{"from":"ci"}',
+      headers: { 'content-type': 'application/json' },
+    });
+
+    const env = { REQUESTBIN_API_URL: teamApiUrl };
+    const list = await run(['requests', bin.id, '--token', key.token], env);
+    expect(list.code).toBe(0);
+    expect(list.out).toContain('POST');
+
+    const inspect = await run(['inspect', 'latest', '--bin', bin.id, '--token', key.token], env);
+    expect(inspect.code).toBe(0);
+    expect(inspect.out).toContain('"from": "ci"');
+
+    await fetch(`${teamApiUrl}/api/v1/workspaces/${ws.body.id}/keys/${key.id}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${session}` },
+    });
+    const denied = await run(['requests', bin.id, '--token', key.token], env);
+    expect(denied.code).toBe(1);
+    expect(denied.err).toContain('Check the bin id and token');
+  });
+});

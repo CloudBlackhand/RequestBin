@@ -21,6 +21,7 @@ interface Fixture {
   workspaceId: string;
   targetId: string;
   inviteId: string;
+  keyId: string;
 }
 
 const RULES: Record<string, Rule> = {
@@ -43,6 +44,15 @@ const RULES: Record<string, Rule> = {
   'DELETE /api/v1/workspaces/:workspaceId/invites/:inviteId': {
     min: 'admin',
     ids: (f) => ({ inviteId: f.inviteId }),
+  },
+  'GET /api/v1/workspaces/:workspaceId/keys': { min: 'admin' },
+  'POST /api/v1/workspaces/:workspaceId/keys': {
+    min: 'admin',
+    body: { name: 'ci', role: 'viewer' },
+  },
+  'DELETE /api/v1/workspaces/:workspaceId/keys/:keyId': {
+    min: 'admin',
+    ids: (f) => ({ keyId: f.keyId }),
   },
 };
 
@@ -94,7 +104,16 @@ async function newFixture(): Promise<Fixture> {
   const pending = await call('POST', `/api/v1/workspaces/${workspaceId}/invites`, tokens.owner, {
     role: 'viewer',
   });
-  return { workspaceId, targetId: users.target!, inviteId: pending.json().id };
+  const key = await call('POST', `/api/v1/workspaces/${workspaceId}/keys`, tokens.owner, {
+    name: 'fixture',
+    role: 'viewer',
+  });
+  return {
+    workspaceId,
+    targetId: users.target!,
+    inviteId: pending.json().id,
+    keyId: key.json().id,
+  };
 }
 
 let cachedTarget: string | undefined;

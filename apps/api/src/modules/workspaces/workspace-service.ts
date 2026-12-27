@@ -2,6 +2,8 @@ import { roleAtLeast, type WorkspaceRole } from '@requestbin/shared';
 import type { Config } from '../../config';
 import { errors } from '../../lib/errors';
 import {
+  generateApiKeyId,
+  generateApiKeyToken,
   generateInviteId,
   generateInviteToken,
   generateWorkspaceId,
@@ -9,6 +11,7 @@ import {
 } from '../../lib/security';
 import type { Clock } from '../bins/bin-service';
 import type {
+  ApiKeyRecord,
   InviteRecord,
   MemberRecord,
   TeamStore,
@@ -18,6 +21,7 @@ import type {
 
 const DEFAULT_INVITE_TTL_SECONDS = 7 * 86_400;
 export const MAX_INVITE_TTL_SECONDS = 30 * 86_400;
+export const MAX_API_KEY_TTL_SECONDS = 365 * 86_400;
 
 export interface WorkspaceView {
   id: string;
@@ -32,6 +36,16 @@ export interface MemberView {
   name: string;
   role: WorkspaceRole;
   joinedAt: string;
+}
+
+export interface ApiKeyView {
+  id: string;
+  name: string;
+  role: 'viewer' | 'member';
+  createdBy: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
 }
 
 export interface InviteView {
@@ -58,6 +72,16 @@ const memberView = (m: MemberRecord): MemberView => ({
   joinedAt: m.joinedAt.toISOString(),
 });
 
+const apiKeyView = (k: ApiKeyRecord): ApiKeyView => ({
+  id: k.id,
+  name: k.name,
+  role: k.role,
+  createdBy: k.createdBy,
+  createdAt: k.createdAt.toISOString(),
+  expiresAt: k.expiresAt?.toISOString() ?? null,
+  revokedAt: k.revokedAt?.toISOString() ?? null,
+});
+
 const inviteView = (i: InviteRecord): InviteView => ({
   id: i.id,
   role: i.role,
@@ -66,6 +90,17 @@ const inviteView = (i: InviteRecord): InviteView => ({
   createdAt: i.createdAt.toISOString(),
   expiresAt: i.expiresAt.toISOString(),
 });
+
+/** A key that can still authenticate, or null. Unknown, revoked and expired look the same. */
+export async function findUsableApiKey(
+  team: TeamStore,
+  token: string,
+  now: Date,
+): Promise<ApiKeyRecord | null> {
+  const key = await team.getApiKeyByTokenHash(hashToken(token));
+  if (!key || key.revokedAt || (key.expiresAt !== null && key.expiresAt <= now)) return null;
+  return key;
+}
 
 /** An invite that can still be used, or null. Unknown, used, revoked and expired look the same. */
 export async function findUsableInvite(
@@ -209,6 +244,54 @@ export class WorkspaceService {
     await this.requireRole(actor.id, workspaceId, 'admin');
     if (!(await this.team.revokeInvite(workspaceId, inviteId, this.clock()))) {
       throw errors.inviteInvalid();
+    }
+  }
+
+  /** A key that can still authenticate, or null — unknown, revoked and expired look the same. */
+  async usableKey(token: string): Promise<ApiKeyRecord | null> {
+    return findUsableApiKey(this.team, token, this.clock());
+  }
+
+  /**
+   * Creates an API key. Keys carry at most the member role whoever asks: they are for programs,
+   * and a leaked one must not manage people or mint more keys. Shown once, never stored.
+   */
+  async createKey(
+    actor: UserRecord,
+    workspaceId: string,
+    input: { name: string; role: 'viewer' | 'member'; ttlSeconds?: number },
+  ) {
+    await this.requireRole(actor.id, workspaceId, 'admin');
+    if (input.ttlSeconds !== undefined && input.ttlSeconds > MAX_API_KEY_TTL_SECONDS) {
+      throw errors.invalidRequest(`ttlSeconds must not exceed ${MAX_API_KEY_TTL_SECONDS}.`);
+    }
+    const now = this.clock();
+    const token = generateApiKeyToken();
+    const key: ApiKeyRecord = {
+      id: generateApiKeyId(),
+      workspaceId,
+      name: input.name,
+      role: input.role,
+      tokenHash: hashToken(token),
+      createdBy: actor.id,
+      createdAt: now,
+      expiresAt:
+        input.ttlSeconds !== undefined ? new Date(now.getTime() + input.ttlSeconds * 1000) : null,
+      revokedAt: null,
+    };
+    await this.team.createApiKey(key);
+    return { ...apiKeyView(key), token };
+  }
+
+  async listKeys(actor: UserRecord, workspaceId: string): Promise<ApiKeyView[]> {
+    await this.requireRole(actor.id, workspaceId, 'admin');
+    return (await this.team.listApiKeys(workspaceId)).map(apiKeyView);
+  }
+
+  async revokeKey(actor: UserRecord, workspaceId: string, keyId: string) {
+    await this.requireRole(actor.id, workspaceId, 'admin');
+    if (!(await this.team.revokeApiKey(workspaceId, keyId, this.clock()))) {
+      throw errors.apiKeyInvalid();
     }
   }
 

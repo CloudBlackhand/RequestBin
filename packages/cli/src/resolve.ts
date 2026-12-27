@@ -42,7 +42,7 @@ export async function resolveBin(
   const token = values.token ?? io.env.REQUESTBIN_TOKEN ?? stored?.token;
   if (!token) {
     throw new UsageError(
-      `No management token for ${binId}. Pass --token or set REQUESTBIN_TOKEN (bins made with \`requestbin create\` are remembered).`,
+      `No credential for ${binId}. Pass --token or set REQUESTBIN_TOKEN — a management token (mgt_...) or a workspace API key (rbk_...). Bins made with \`requestbin create\` are remembered.`,
     );
   }
   return {

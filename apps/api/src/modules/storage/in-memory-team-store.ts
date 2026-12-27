@@ -1,6 +1,7 @@
 import type { WorkspaceRole } from '@requestbin/shared';
 import {
   EmailTakenError,
+  type ApiKeyRecord,
   type InviteAcceptance,
   type InviteRecord,
   type MemberChange,
@@ -22,6 +23,7 @@ export class InMemoryTeamStore implements TeamStore {
   private workspaces = new Map<string, WorkspaceRecord>();
   private members = new Map<string, Map<string, Membership>>();
   private invites = new Map<string, InviteRecord>();
+  private apiKeys = new Map<string, ApiKeyRecord>();
 
   private byEmail(email: string) {
     const key = email.toLowerCase();
@@ -65,6 +67,7 @@ export class InMemoryTeamStore implements TeamStore {
     for (const group of this.members.values()) group.delete(userId);
     for (const [id, invite] of this.invites)
       if (invite.createdBy === userId) this.invites.delete(id);
+    for (const key of this.apiKeys.values()) if (key.createdBy === userId) key.createdBy = null;
   }
 
   async createSession(session: SessionRecord) {
@@ -133,6 +136,9 @@ export class InMemoryTeamStore implements TeamStore {
     this.members.delete(id);
     for (const [inviteId, invite] of this.invites) {
       if (invite.workspaceId === id) this.invites.delete(inviteId);
+    }
+    for (const [keyId, key] of this.apiKeys) {
+      if (key.workspaceId === id) this.apiKeys.delete(keyId);
     }
   }
 
@@ -213,6 +219,29 @@ export class InMemoryTeamStore implements TeamStore {
       return false;
     }
     invite.revokedAt = now;
+    return true;
+  }
+
+  async createApiKey(key: ApiKeyRecord) {
+    this.apiKeys.set(key.id, { ...key });
+  }
+
+  async getApiKeyByTokenHash(tokenHash: string) {
+    const found = [...this.apiKeys.values()].find((k) => k.tokenHash === tokenHash);
+    return found ? { ...found } : null;
+  }
+
+  async listApiKeys(workspaceId: string) {
+    return [...this.apiKeys.values()]
+      .filter((k) => k.workspaceId === workspaceId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((k) => ({ ...k }));
+  }
+
+  async revokeApiKey(workspaceId: string, keyId: string, now: Date) {
+    const key = this.apiKeys.get(keyId);
+    if (!key || key.workspaceId !== workspaceId || key.revokedAt) return false;
+    key.revokedAt = now;
     return true;
   }
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   EmailTakenError,
+  type ApiKeyRecord,
   type InviteRecord,
   type TeamStore,
   type UserRecord,
@@ -40,6 +41,23 @@ const invite = (
   expiresAt: later(3600),
   usedAt: null,
   usedBy: null,
+  revokedAt: null,
+  ...over,
+});
+
+const apiKey = (
+  id: string,
+  workspaceId: string,
+  over: Partial<ApiKeyRecord> = {},
+): ApiKeyRecord => ({
+  id,
+  workspaceId,
+  name: `Key ${id}`,
+  role: 'member',
+  tokenHash: `keyhash_${id}`.padEnd(64, '0'),
+  createdBy: 'usr_a',
+  createdAt: T0,
+  expiresAt: null,
   revokedAt: null,
   ...over,
 });
@@ -244,6 +262,53 @@ describe.each(availableStoreKinds())('TeamStore contract: workspaces (%s)', (kin
       expect(results.filter((r) => r === 'ok')).toHaveLength(1);
       const joined = (await store.listMembers('wsp_1')).filter((m) => m.role === 'member');
       expect(joined).toHaveLength(1);
+    });
+  });
+
+  describe('API keys', () => {
+    beforeEach(async () => {
+      await store.createWorkspace(workspace('wsp_1'), 'usr_a');
+      await store.createWorkspace(workspace('wsp_2'), 'usr_b');
+    });
+
+    it('finds a key by its token hash, with everything but the secret', async () => {
+      const k = apiKey('key_1', 'wsp_1');
+      await store.createApiKey(k);
+      expect(await store.getApiKeyByTokenHash(k.tokenHash)).toEqual(k);
+      expect(await store.getApiKeyByTokenHash('f'.repeat(64))).toBeNull();
+    });
+
+    it('lists the keys of one workspace only, newest first, including revoked ones', async () => {
+      await store.createApiKey(apiKey('key_old', 'wsp_1', { createdAt: later(1) }));
+      await store.createApiKey(apiKey('key_new', 'wsp_1', { createdAt: later(2) }));
+      await store.createApiKey(
+        apiKey('key_rev', 'wsp_1', { createdAt: later(3), revokedAt: later(4) }),
+      );
+      await store.createApiKey(apiKey('key_other', 'wsp_2'));
+      const keys = await store.listApiKeys('wsp_1');
+      expect(keys.map((k) => k.id)).toEqual(['key_rev', 'key_new', 'key_old']);
+    });
+
+    it('revokes a key of that workspace only, once', async () => {
+      await store.createApiKey(apiKey('key_1', 'wsp_1'));
+      expect(await store.revokeApiKey('wsp_2', 'key_1', later(5))).toBe(false);
+      expect(await store.revokeApiKey('wsp_1', 'key_1', later(5))).toBe(true);
+      expect(await store.revokeApiKey('wsp_1', 'key_1', later(6))).toBe(false);
+      expect(await store.revokeApiKey('wsp_1', 'key_nope', later(5))).toBe(false);
+      const revoked = await store.getApiKeyByTokenHash(apiKey('key_1', 'wsp_1').tokenHash);
+      expect(revoked?.revokedAt).toEqual(later(5));
+    });
+
+    it('deletes keys with their workspace but keeps them when their creator leaves', async () => {
+      await store.createApiKey(apiKey('key_1', 'wsp_1'));
+      await store.createApiKey(apiKey('key_2', 'wsp_2'));
+      await store.deleteUser('usr_a');
+      expect(
+        (await store.getApiKeyByTokenHash(apiKey('key_1', 'wsp_1').tokenHash))?.createdBy,
+      ).toBeNull();
+      await store.deleteWorkspace('wsp_1');
+      expect(await store.getApiKeyByTokenHash(apiKey('key_1', 'wsp_1').tokenHash)).toBeNull();
+      expect(await store.getApiKeyByTokenHash(apiKey('key_2', 'wsp_2').tokenHash)).not.toBeNull();
     });
   });
 });

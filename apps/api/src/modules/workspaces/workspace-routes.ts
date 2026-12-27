@@ -1,10 +1,16 @@
 import { WORKSPACE_ROLES } from '@requestbin/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { errors } from '../../lib/errors';
+import { parseBearerToken } from '../../lib/security';
 import type { AuthService } from '../auth/auth-service';
 import type { BinService } from '../bins/bin-service';
 import type { BinStore } from '../storage/types';
-import { MAX_INVITE_TTL_SECONDS, type WorkspaceService } from './workspace-service';
+import {
+  MAX_API_KEY_TTL_SECONDS,
+  MAX_INVITE_TTL_SECONDS,
+  type WorkspaceService,
+} from './workspace-service';
 
 const name = z.string().trim().min(1).max(80);
 const role = z.enum(WORKSPACE_ROLES);
@@ -19,6 +25,11 @@ const inviteSchema = z.object({
   ttlSeconds: z.number().int().min(60).max(MAX_INVITE_TTL_SECONDS).optional(),
 });
 const tokenSchema = z.object({ token });
+const keySchema = z.object({
+  name,
+  role: z.enum(['viewer', 'member']),
+  ttlSeconds: z.number().int().min(60).max(MAX_API_KEY_TTL_SECONDS).optional(),
+});
 const listBinsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
@@ -27,6 +38,7 @@ const listBinsQuerySchema = z.object({
 type WorkspaceParams = { Params: { workspaceId: string } };
 type MemberParams = { Params: { workspaceId: string; userId: string } };
 type InviteParams = { Params: { workspaceId: string; inviteId: string } };
+type KeyParams = { Params: { workspaceId: string; keyId: string } };
 
 export interface WorkspaceRoutesOptions {
   auth: AuthService;
@@ -38,6 +50,23 @@ export interface WorkspaceRoutesOptions {
 export async function workspaceRoutes(app: FastifyInstance, opts: WorkspaceRoutesOptions) {
   const { auth, workspaces, bins, store } = opts;
   const who = async (header: string | undefined) => (await auth.requireSession(header)).user;
+
+  /**
+   * Bin listings also answer to API keys: a key of this exact workspace reads at its role.
+   * Everything else in this file stays session-only, so a key can never manage people or keys.
+   */
+  const viewerOf = async (header: string | undefined, workspaceId: string) => {
+    const token = parseBearerToken(header);
+    if (token?.startsWith('rbk_')) {
+      // An unusable key is a bad credential; a key of another workspace is a non-member.
+      const key = await workspaces.usableKey(token);
+      if (!key) throw errors.signInRequired();
+      if (key.workspaceId !== workspaceId) throw errors.workspaceNotFound();
+      return;
+    }
+    const user = await who(header);
+    await workspaces.requireRole(user.id, workspaceId, 'viewer');
+  };
 
   app.get('/api/v1/workspaces', async (req) => ({
     items: await workspaces.list(await who(req.headers.authorization)),
@@ -65,8 +94,7 @@ export async function workspaceRoutes(app: FastifyInstance, opts: WorkspaceRoute
   });
 
   app.get<WorkspaceParams>('/api/v1/workspaces/:workspaceId/bins', async (req) => {
-    const user = await who(req.headers.authorization);
-    await workspaces.requireRole(user.id, req.params.workspaceId, 'viewer');
+    await viewerOf(req.headers.authorization, req.params.workspaceId);
     const { limit, offset } = listBinsQuerySchema.parse(req.query);
     const found = await store.listWorkspaceBins(req.params.workspaceId, { limit, offset });
     const items = await Promise.all(
@@ -82,6 +110,25 @@ export async function workspaceRoutes(app: FastifyInstance, opts: WorkspaceRoute
       })),
     );
     return { items };
+  });
+
+  app.post<WorkspaceParams>('/api/v1/workspaces/:workspaceId/keys', async (req, reply) => {
+    const user = await who(req.headers.authorization);
+    const input = keySchema.parse(req.body);
+    return reply.code(201).send(await workspaces.createKey(user, req.params.workspaceId, input));
+  });
+
+  app.get<WorkspaceParams>('/api/v1/workspaces/:workspaceId/keys', async (req) => ({
+    items: await workspaces.listKeys(await who(req.headers.authorization), req.params.workspaceId),
+  }));
+
+  app.delete<KeyParams>('/api/v1/workspaces/:workspaceId/keys/:keyId', async (req, reply) => {
+    await workspaces.revokeKey(
+      await who(req.headers.authorization),
+      req.params.workspaceId,
+      req.params.keyId,
+    );
+    return reply.code(204).send();
   });
 
   app.get<WorkspaceParams>('/api/v1/workspaces/:workspaceId/members', async (req) => ({

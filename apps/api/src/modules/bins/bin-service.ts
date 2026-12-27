@@ -10,6 +10,7 @@ import {
 } from '../../lib/security';
 import type { AuthService } from '../auth/auth-service';
 import type { TeamStore } from '../storage/team-types';
+import { findUsableApiKey } from '../workspaces/workspace-service';
 import type { BinRecord, BinStore } from '../storage/types';
 
 const DUMMY_HASH = hashToken('requestbin-dummy-token');
@@ -95,6 +96,14 @@ export class BinService {
         bin?.workspaceId && session
           ? await this.access.team.getRole(bin.workspaceId, session.user.id)
           : null;
+      if (!bin || !role) throw errors.unauthorized();
+      if (!roleAtLeast(role, need === 'read' ? 'viewer' : 'member')) throw errors.forbidden();
+      return this.assertLive(bin);
+    }
+
+    if (token?.startsWith('rbk_') && this.access) {
+      const key = await findUsableApiKey(this.access.team, token, this.clock());
+      const role = key && bin && bin.workspaceId === key.workspaceId ? key.role : null;
       if (!bin || !role) throw errors.unauthorized();
       if (!roleAtLeast(role, need === 'read' ? 'viewer' : 'member')) throw errors.forbidden();
       return this.assertLive(bin);

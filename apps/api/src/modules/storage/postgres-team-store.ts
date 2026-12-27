@@ -1,9 +1,10 @@
 import type { WorkspaceRole } from '@requestbin/shared';
 import { and, asc, count, desc, eq, gt, isNull, lte, sql } from 'drizzle-orm';
-import { invites, memberships, sessions, users, workspaces } from '../../db/schema';
+import { apiKeys, invites, memberships, sessions, users, workspaces } from '../../db/schema';
 import type { Database } from './postgres-store';
 import {
   EmailTakenError,
+  type ApiKeyRecord,
   type InviteAcceptance,
   type InviteRecord,
   type MemberChange,
@@ -295,6 +296,38 @@ export class PostgresTeamStore implements TeamStore {
         ),
       )
       .returning({ id: invites.id });
+    return rows.length > 0;
+  }
+
+  async createApiKey(key: ApiKeyRecord) {
+    await this.db.insert(apiKeys).values(key);
+  }
+
+  async getApiKeyByTokenHash(tokenHash: string) {
+    const [row] = await this.db
+      .select()
+      .from(apiKeys)
+      .where(eq(apiKeys.tokenHash, tokenHash))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async listApiKeys(workspaceId: string) {
+    return this.db
+      .select()
+      .from(apiKeys)
+      .where(eq(apiKeys.workspaceId, workspaceId))
+      .orderBy(desc(apiKeys.createdAt), desc(apiKeys.id));
+  }
+
+  async revokeApiKey(workspaceId: string, keyId: string, now: Date) {
+    const rows = await this.db
+      .update(apiKeys)
+      .set({ revokedAt: now })
+      .where(
+        and(eq(apiKeys.id, keyId), eq(apiKeys.workspaceId, workspaceId), isNull(apiKeys.revokedAt)),
+      )
+      .returning({ id: apiKeys.id });
     return rows.length > 0;
   }
 

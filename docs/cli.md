@@ -35,6 +35,8 @@ requestbin replay latest --to http://localhost:3000/webhooks --method PUT -H "X-
 
 Every command that talks to a bin accepts `--bin <id>`, `--token <token>` and `--api <url>`. By default it uses the bin you created last, the saved token, and `REQUESTBIN_API_URL` or `http://localhost:3001`. `REQUESTBIN_TOKEN` also works. Add `--json` for machine-readable output (`listen --json` prints one JSON object per line).
 
+The token can be a management token (`mgt_...`, the kind `requestbin create` saves) or a workspace API key (`rbk_...`). Keys are how CI and automation read and manage workspace bins: create one in the workspace (an admin does), use it as the token, and revoke it when it is no longer needed — a leaked or revoked key stops working at once, and it can never manage people or other keys.
+
 ### create
 
 `--name <text>`, `--ttl <30m|2h|1d|seconds>`. Bins are saved in `~/.requestbin/bins.json` (override the folder with `REQUESTBIN_HOME`). The file is created with owner-only permissions because it holds management tokens.
