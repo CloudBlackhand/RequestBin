@@ -265,6 +265,50 @@ test('edit a captured request and copy it as cURL, with credentials left out', a
   );
 });
 
+test('export the whole bin as HAR and as JSON, credentials only on request', async ({
+  page,
+  request,
+}) => {
+  const { captureUrl } = await createBinViaUi(page);
+  await send(request, `${captureUrl}/first`, {
+    method: 'POST',
+    headers: { authorization: 'Bearer sk_live_export_secret' },
+    data: 'one',
+  });
+  await send(request, `${captureUrl}/second`, { method: 'PUT', data: 'two' });
+  await expect(page.getByRole('button', { name: /PUT/ })).toBeVisible();
+
+  const save = async (format: RegExp, credentials = false) => {
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: 'Export requests' });
+    await dialog.getByLabel(format).check();
+    if (credentials) await dialog.getByLabel(/Include credentials/).check();
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      dialog.getByRole('button', { name: 'Export', exact: true }).click(),
+    ]);
+    const { readFile } = await import('node:fs/promises');
+    return {
+      name: download.suggestedFilename(),
+      text: await readFile((await download.path())!, 'utf8'),
+    };
+  };
+
+  const har = await save(/HAR/);
+  expect(har.name).toMatch(/^bin_.*\.har$/);
+  const entries = JSON.parse(har.text).log.entries;
+  expect(entries.map((e: { request: { method: string } }) => e.request.method)).toEqual([
+    'POST',
+    'PUT',
+  ]);
+  expect(har.text).not.toContain('sk_live_export_secret');
+
+  const json = await save(/JSON/, true);
+  expect(json.name).toMatch(/\.json$/);
+  expect(JSON.parse(json.text)).toMatchObject({ redacted: false });
+  expect(json.text).toContain('Bearer sk_live_export_secret');
+});
+
 test('custom response: configure, receive it, then reset to the default', async ({
   page,
   request,
