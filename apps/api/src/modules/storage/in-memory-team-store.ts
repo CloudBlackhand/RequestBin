@@ -2,6 +2,7 @@ import type { WorkspaceRole } from '@requestbin/shared';
 import {
   EmailTakenError,
   type ApiKeyRecord,
+  type AuditEntryRecord,
   type InviteAcceptance,
   type InviteRecord,
   type MemberChange,
@@ -24,6 +25,7 @@ export class InMemoryTeamStore implements TeamStore {
   private members = new Map<string, Map<string, Membership>>();
   private invites = new Map<string, InviteRecord>();
   private apiKeys = new Map<string, ApiKeyRecord>();
+  private audit = new Map<string, AuditEntryRecord>();
 
   private byEmail(email: string) {
     const key = email.toLowerCase();
@@ -140,6 +142,9 @@ export class InMemoryTeamStore implements TeamStore {
     for (const [keyId, key] of this.apiKeys) {
       if (key.workspaceId === id) this.apiKeys.delete(keyId);
     }
+    for (const [entryId, entry] of this.audit) {
+      if (entry.workspaceId === id) this.audit.delete(entryId);
+    }
   }
 
   async getRole(workspaceId: string, userId: string) {
@@ -220,6 +225,42 @@ export class InMemoryTeamStore implements TeamStore {
     }
     invite.revokedAt = now;
     return true;
+  }
+
+  async createAuditEntries(entries: AuditEntryRecord[]) {
+    for (const entry of entries) this.audit.set(entry.id, { ...entry });
+  }
+
+  async listAuditEntries(workspaceId: string, page: { limit: number; offset: number }) {
+    return [...this.audit.values()]
+      .filter((e) => e.workspaceId === workspaceId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      .slice(page.offset, page.offset + page.limit)
+      .map((e) => ({ ...e }));
+  }
+
+  async deleteAuditEntriesBefore(workspaceId: string, cutoff: Date) {
+    let removed = 0;
+    for (const [id, entry] of this.audit) {
+      if (entry.workspaceId === workspaceId && entry.createdAt < cutoff) {
+        this.audit.delete(id);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  async setWorkspaceRetention(id: string, retentionSeconds: number | null) {
+    const ws = this.workspaces.get(id);
+    if (ws) ws.retentionSeconds = retentionSeconds;
+  }
+
+  async listRetentionPolicies() {
+    return [...this.workspaces.values()]
+      .filter(
+        (w): w is WorkspaceRecord & { retentionSeconds: number } => w.retentionSeconds !== null,
+      )
+      .map((w) => ({ workspaceId: w.id, retentionSeconds: w.retentionSeconds }));
   }
 
   async createApiKey(key: ApiKeyRecord) {

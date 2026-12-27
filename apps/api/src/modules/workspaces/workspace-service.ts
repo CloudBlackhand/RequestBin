@@ -9,6 +9,7 @@ import {
   generateWorkspaceId,
   hashToken,
 } from '../../lib/security';
+import { writeAudit, type ActorRef } from '../audit/write';
 import type { Clock } from '../bins/bin-service';
 import type {
   ApiKeyRecord,
@@ -26,6 +27,7 @@ export const MAX_API_KEY_TTL_SECONDS = 365 * 86_400;
 export interface WorkspaceView {
   id: string;
   name: string;
+  retentionSeconds: number | null;
   createdAt: string;
   role: WorkspaceRole;
 }
@@ -57,9 +59,16 @@ export interface InviteView {
   expiresAt: string;
 }
 
+const userActor = (user: UserRecord): ActorRef => ({
+  type: 'user',
+  id: user.id,
+  label: user.email,
+});
+
 const workspaceView = (w: WorkspaceRecord, role: WorkspaceRole): WorkspaceView => ({
   id: w.id,
   name: w.name,
+  retentionSeconds: w.retentionSeconds,
   createdAt: w.createdAt.toISOString(),
   role,
 });
@@ -134,6 +143,7 @@ export class WorkspaceService {
     const workspace: WorkspaceRecord = {
       id: generateWorkspaceId(),
       name,
+      retentionSeconds: null,
       createdAt: this.clock(),
     };
     await this.team.createWorkspace(workspace, user.id);
@@ -186,6 +196,15 @@ export class WorkspaceService {
     if (result === 'last-owner') throw errors.lastOwner();
     const member = (await this.team.listMembers(workspaceId)).find((m) => m.userId === targetId);
     if (!member) throw errors.memberNotFound();
+    await writeAudit(this.team, this.clock(), {
+      workspaceId,
+      actor: userActor(actor),
+      action: 'member-role-changed',
+      targetType: 'user',
+      targetId: member.userId,
+      targetLabel: member.email,
+      details: { from: current, to: role },
+    });
     return memberView(member);
   }
 
@@ -199,9 +218,18 @@ export class WorkspaceService {
       if (!current) throw errors.memberNotFound();
       if (current === 'owner' && actorRole !== 'owner') throw errors.forbidden();
     }
+    const before = (await this.team.listMembers(workspaceId)).find((m) => m.userId === targetId);
     const result = await this.team.removeMember(workspaceId, targetId);
     if (result === 'not-member') throw errors.memberNotFound();
     if (result === 'last-owner') throw errors.lastOwner();
+    await writeAudit(this.team, this.clock(), {
+      workspaceId,
+      actor: userActor(actor),
+      action: 'member-removed',
+      targetType: 'user',
+      targetId,
+      targetLabel: before?.email ?? null,
+    });
   }
 
   async invite(
@@ -231,6 +259,15 @@ export class WorkspaceService {
       revokedAt: null,
     };
     await this.team.createInvite(invite);
+    await writeAudit(this.team, now, {
+      workspaceId,
+      actor: userActor(actor),
+      action: 'invite-created',
+      targetType: 'invite',
+      targetId: invite.id,
+      targetLabel: invite.email,
+      details: { role: input.role },
+    });
     const link = `${this.config.PUBLIC_BASE_URL.replace(/\/+$/, '')}/invite#token=${token}`;
     return { ...inviteView(invite), token, link };
   }
@@ -245,6 +282,48 @@ export class WorkspaceService {
     if (!(await this.team.revokeInvite(workspaceId, inviteId, this.clock()))) {
       throw errors.inviteInvalid();
     }
+    await writeAudit(this.team, this.clock(), {
+      workspaceId,
+      actor: userActor(actor),
+      action: 'invite-revoked',
+      targetType: 'invite',
+      targetId: inviteId,
+    });
+  }
+
+  /**
+   * Sets the hard cap on how long the workspace keeps bins and audit entries. Null lifts it.
+   * Enforcement is periodic; the setting itself is audited.
+   */
+  async setRetention(actor: UserRecord, workspaceId: string, seconds: number | null) {
+    await this.requireRole(actor.id, workspaceId, 'admin');
+    await this.team.setWorkspaceRetention(workspaceId, seconds);
+    await writeAudit(this.team, this.clock(), {
+      workspaceId,
+      actor: userActor(actor),
+      action: 'retention-changed',
+      targetType: 'workspace',
+      targetId: workspaceId,
+      details: { retentionSeconds: seconds },
+    });
+  }
+
+  /** The workspace's audit log, newest first. Admins only, per the role table. */
+  async auditLog(actor: UserRecord, workspaceId: string, page: { limit: number; offset: number }) {
+    await this.requireRole(actor.id, workspaceId, 'admin');
+    const entries = await this.team.listAuditEntries(workspaceId, page);
+    return entries.map((e) => ({
+      id: e.id,
+      actorType: e.actorType,
+      actorId: e.actorId,
+      actorLabel: e.actorLabel,
+      action: e.action,
+      targetType: e.targetType,
+      targetId: e.targetId,
+      targetLabel: e.targetLabel,
+      details: e.details,
+      createdAt: e.createdAt.toISOString(),
+    }));
   }
 
   /** A key that can still authenticate, or null — unknown, revoked and expired look the same. */
@@ -280,6 +359,15 @@ export class WorkspaceService {
       revokedAt: null,
     };
     await this.team.createApiKey(key);
+    await writeAudit(this.team, now, {
+      workspaceId,
+      actor: userActor(actor),
+      action: 'key-created',
+      targetType: 'key',
+      targetId: key.id,
+      targetLabel: key.name,
+      details: { role: key.role },
+    });
     return { ...apiKeyView(key), token };
   }
 
@@ -290,9 +378,18 @@ export class WorkspaceService {
 
   async revokeKey(actor: UserRecord, workspaceId: string, keyId: string) {
     await this.requireRole(actor.id, workspaceId, 'admin');
+    const keys = await this.team.listApiKeys(workspaceId);
     if (!(await this.team.revokeApiKey(workspaceId, keyId, this.clock()))) {
       throw errors.apiKeyInvalid();
     }
+    await writeAudit(this.team, this.clock(), {
+      workspaceId,
+      actor: userActor(actor),
+      action: 'key-revoked',
+      targetType: 'key',
+      targetId: keyId,
+      targetLabel: keys.find((k) => k.id === keyId)?.name ?? null,
+    });
   }
 
   /** What a person sees before accepting. Needs only the token, and says nothing else. */
@@ -320,6 +417,14 @@ export class WorkspaceService {
     if (result === 'already-member') throw errors.alreadyMember();
     const workspace = await this.team.getWorkspace(invite.workspaceId);
     if (!workspace) throw errors.workspaceNotFound();
+    await writeAudit(this.team, now, {
+      workspaceId: invite.workspaceId,
+      actor: userActor(user),
+      action: 'invite-accepted',
+      targetType: 'invite',
+      targetId: invite.id,
+      details: { role: invite.role },
+    });
     return workspaceView(workspace, invite.role);
   }
 }

@@ -24,6 +24,8 @@ export const generateApiKeyId = (): string => `key_${randomBytes(12).toString('b
 export const generateApiKeyToken = (): string =>
   `rbk_${randomBytes(TOKEN_BYTES).toString('base64url')}`;
 
+export const generateAuditEntryId = (): string => `aud_${randomBytes(12).toString('base64url')}`;
+
 export const generateSessionId = (): string => `ses_${randomBytes(12).toString('base64url')}`;
 
 export const generateSessionToken = (): string =>

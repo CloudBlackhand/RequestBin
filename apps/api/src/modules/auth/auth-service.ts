@@ -2,6 +2,7 @@ import type { Config } from '../../config';
 import { errors } from '../../lib/errors';
 import { hashPassword, needsRehash, verifyPassword } from '../../lib/password';
 import {
+  generateAuditEntryId,
   generateSessionId,
   generateSessionToken,
   generateUserId,
@@ -78,6 +79,7 @@ export class AuthService {
     const workspace = {
       id: generateWorkspaceId(),
       name: `${user.name}'s workspace`.slice(0, 80),
+      retentionSeconds: null,
       createdAt: user.createdAt,
     };
     if (!(await this.team.createFirstUser(user, workspace))) throw errors.registrationClosed();
@@ -123,6 +125,23 @@ export class AuthService {
         await hashPassword(password, this.config.PASSWORD_SCRYPT_LOG_N),
       );
     }
+    // One entry per workspace the person belongs to, so each team sees its own sign-ins.
+    const mine = await this.team.listWorkspacesForUser(user.id);
+    await this.team.createAuditEntries(
+      mine.map((m) => ({
+        id: generateAuditEntryId(),
+        workspaceId: m.workspace.id,
+        actorType: 'user' as const,
+        actorId: user.id,
+        actorLabel: user.email,
+        action: 'sign-in' as const,
+        targetType: null,
+        targetId: null,
+        targetLabel: null,
+        details: null,
+        createdAt: this.clock(),
+      })),
+    );
     return this.startSession(user, userAgent);
   }
 

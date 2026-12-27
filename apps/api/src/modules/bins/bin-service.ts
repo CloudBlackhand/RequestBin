@@ -17,6 +17,15 @@ const DUMMY_HASH = hashToken('requestbin-dummy-token');
 
 export type Clock = () => Date;
 
+/**
+ * Who a credential speaks as. A management token is a bare capability: it proves possession and
+ * nothing about anyone, so it has no identity. Users and keys do, and the audit log uses it.
+ */
+export type BinActor =
+  | { type: 'user'; id: string; label: string }
+  | { type: 'key'; id: string; label: string }
+  | { type: 'token' };
+
 /** What a caller wants to do to a bin. Reading needs a viewer, changing anything needs a member. */
 export type Need = 'read' | 'write';
 
@@ -46,7 +55,7 @@ export class BinService {
   /** An anonymous bin gets a management token; a workspace bin gets none, only its workspace's roles. */
   async create(
     input: { name?: string; ttlSeconds?: number },
-    owner?: { workspaceId: string; userId: string },
+    owner?: { workspaceId: string; userId: string | null },
   ) {
     const ttl = input.ttlSeconds ?? this.config.DEFAULT_BIN_TTL_SECONDS;
     if (ttl > this.config.MAX_BIN_TTL_SECONDS) {
@@ -69,6 +78,66 @@ export class BinService {
     return { bin, token };
   }
 
+  /**
+   * Who owns a bin about to be created. Anonymous when creation is open and no workspace is asked
+   * for. A member key creates in its own workspace, and a key names no user, so `userId` is null.
+   */
+  async creationOwner(
+    authorizationHeader: string | undefined,
+    requested: string | undefined,
+  ): Promise<
+    | {
+        workspaceId: string;
+        userId: string | null;
+        actor: { type: 'user' | 'key'; id: string; label: string };
+      }
+    | undefined
+  > {
+    if (!this.access) {
+      if (requested) throw errors.invalidRequest('Accounts are not enabled on this install.');
+      return undefined;
+    }
+    const token = parseBearerToken(authorizationHeader);
+
+    if (token?.startsWith('rbk_')) {
+      const key = await findUsableApiKey(this.access.team, token, this.clock());
+      if (!key) throw errors.signInRequired();
+      if (requested && requested !== key.workspaceId) throw errors.workspaceNotFound();
+      if (key.role !== 'member') throw errors.forbidden();
+      return {
+        workspaceId: key.workspaceId,
+        userId: null,
+        actor: { type: 'key', id: key.id, label: key.name },
+      };
+    }
+
+    const session = await this.access.auth.authenticate(authorizationHeader);
+    if (!requested && this.config.AUTH_MODE !== 'required') return undefined;
+    if (!session) throw errors.signInRequired();
+    let workspaceId = requested;
+    if (!workspaceId) {
+      const mine = await this.access.team.listWorkspacesForUser(session.user.id);
+      if (mine.length !== 1) {
+        throw errors.invalidRequest(
+          'workspaceId is required: say which workspace the bin belongs to.',
+        );
+      }
+      workspaceId = mine[0]!.workspace.id;
+    }
+    const role = await this.access.team.getRole(workspaceId, session.user.id);
+    if (!role) throw errors.workspaceNotFound();
+    if (!roleAtLeast(role, 'member')) throw errors.forbidden();
+    return {
+      workspaceId,
+      userId: session.user.id,
+      actor: { type: 'user', id: session.user.id, label: session.user.email },
+    };
+  }
+
+  now(): Date {
+    return this.clock();
+  }
+
   /** Public capture access: unknown and deleted bins are indistinguishable. */
   async getForCapture(binId: string): Promise<BinRecord> {
     const bin = await this.store.getBin(binId);
@@ -86,7 +155,7 @@ export class BinService {
     binId: string,
     authorizationHeader: string | undefined,
     need: Need,
-  ): Promise<BinRecord> {
+  ): Promise<{ bin: BinRecord; actor: BinActor }> {
     const bin = await this.store.getBin(binId);
     const token = parseBearerToken(authorizationHeader);
 
@@ -98,7 +167,10 @@ export class BinService {
           : null;
       if (!bin || !role) throw errors.unauthorized();
       if (!roleAtLeast(role, need === 'read' ? 'viewer' : 'member')) throw errors.forbidden();
-      return this.assertLive(bin);
+      return {
+        bin: this.assertLive(bin),
+        actor: { type: 'user', id: session!.user.id, label: session!.user.email },
+      };
     }
 
     if (token?.startsWith('rbk_') && this.access) {
@@ -106,12 +178,15 @@ export class BinService {
       const role = key && bin && bin.workspaceId === key.workspaceId ? key.role : null;
       if (!bin || !role) throw errors.unauthorized();
       if (!roleAtLeast(role, need === 'read' ? 'viewer' : 'member')) throw errors.forbidden();
-      return this.assertLive(bin);
+      return {
+        bin: this.assertLive(bin),
+        actor: { type: 'key', id: key!.id, label: key!.name },
+      };
     }
 
     const valid = verifyToken(token ?? '', bin?.managementTokenHash ?? DUMMY_HASH);
     if (!token || !bin || !bin.managementTokenHash || !valid) throw errors.unauthorized();
-    return this.assertLive(bin);
+    return { bin: this.assertLive(bin), actor: { type: 'token' } };
   }
 
   private assertLive(bin: BinRecord): BinRecord {

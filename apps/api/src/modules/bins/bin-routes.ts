@@ -3,14 +3,13 @@ import {
   createBinInputSchema,
   listRequestsQuerySchema,
   searchRequestsQuerySchema,
-  roleAtLeast,
   type BinMetadata,
   type CreateBinResponse,
 } from '@requestbin/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Config } from '../../config';
-import { errors } from '../../lib/errors';
+import { writeAudit } from '../audit/write';
 import type { EventBus } from '../realtime/events';
 import type { RequestQueryService } from '../requests/request-query-service';
 import type { BinStore } from '../storage/types';
@@ -40,38 +39,24 @@ const detailQuerySchema = z.object({
 });
 
 export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
-  const { bins, queries, store, bus, config, access } = opts;
+  const { bins, queries, store, bus, access } = opts;
   const authorize = (req: FastifyRequest<BinParams>, need: Need) =>
     bins.authorize(req.params.binId, req.headers.authorization, need);
 
-  /** Who owns a new bin: nobody (an anonymous bin) or a member of a workspace. */
-  async function owner(req: FastifyRequest, requested: string | undefined) {
-    if (!access) {
-      if (requested) throw errors.invalidRequest('Accounts are not enabled on this install.');
-      return undefined;
-    }
-    const session = await access.auth.authenticate(req.headers.authorization);
-    if (!requested && config.AUTH_MODE !== 'required') return undefined;
-    if (!session) throw errors.signInRequired();
-    let workspaceId = requested;
-    if (!workspaceId) {
-      const mine = await access.team.listWorkspacesForUser(session.user.id);
-      if (mine.length !== 1) {
-        throw errors.invalidRequest(
-          'workspaceId is required: say which workspace the bin belongs to.',
-        );
-      }
-      workspaceId = mine[0]!.workspace.id;
-    }
-    const role = await access.team.getRole(workspaceId, session.user.id);
-    if (!role) throw errors.workspaceNotFound();
-    if (!roleAtLeast(role, 'member')) throw errors.forbidden();
-    return { workspaceId, userId: session.user.id };
-  }
-
   app.post('/api/v1/bins', async (req, reply) => {
     const { workspaceId, ...input } = createBinInputSchema.parse(req.body ?? {});
-    const { bin, token } = await bins.create(input, await owner(req, workspaceId));
+    const owner = await bins.creationOwner(req.headers.authorization, workspaceId);
+    const { bin, token } = await bins.create(input, owner);
+    if (owner && access) {
+      await writeAudit(access.team, bins.now(), {
+        workspaceId: owner.workspaceId,
+        actor: owner.actor,
+        action: 'bin-created',
+        targetType: 'bin',
+        targetId: bin.id,
+        targetLabel: bin.name,
+      });
+    }
     const body: CreateBinResponse = {
       id: bin.id,
       name: bin.name,
@@ -86,7 +71,7 @@ export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
   });
 
   app.get<BinParams>('/api/v1/bins/:binId', async (req) => {
-    const bin = await authorize(req, 'read');
+    const { bin } = await authorize(req, 'read');
     const body: BinMetadata = {
       id: bin.id,
       name: bin.name,
@@ -104,7 +89,7 @@ export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
     '/api/v1/bins/:binId/response',
     { bodyLimit: RESPONSE_BODY_LIMIT_BYTES },
     async (req) => {
-      const bin = await authorize(req, 'write');
+      const { bin } = await authorize(req, 'write');
       const response = binResponseSchema.parse(req.body ?? {});
       await bins.setResponse(bin.id, response);
       return response;
@@ -112,39 +97,59 @@ export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
   );
 
   app.delete<BinParams>('/api/v1/bins/:binId/response', async (req, reply) => {
-    const bin = await authorize(req, 'write');
+    const { bin } = await authorize(req, 'write');
     await bins.setResponse(bin.id, null);
     return reply.code(204).send();
   });
 
   app.delete<BinParams>('/api/v1/bins/:binId', async (req, reply) => {
-    const bin = await authorize(req, 'write');
+    const { bin, actor } = await authorize(req, 'write');
     await bins.delete(bin.id);
+    if (bin.workspaceId && actor.type !== 'token' && access) {
+      await writeAudit(access.team, bins.now(), {
+        workspaceId: bin.workspaceId,
+        actor,
+        action: 'bin-deleted',
+        targetType: 'bin',
+        targetId: bin.id,
+        targetLabel: bin.name,
+      });
+    }
     bus.publish(bin.id, { type: 'deleted' });
     return reply.code(204).send();
   });
 
   app.get<BinParams>('/api/v1/bins/:binId/requests', async (req) => {
-    const bin = await authorize(req, 'read');
+    const { bin } = await authorize(req, 'read');
     const query = listRequestsQuerySchema.parse(req.query);
     return queries.list(bin.id, query);
   });
 
   app.delete<BinParams>('/api/v1/bins/:binId/requests', async (req, reply) => {
-    const bin = await authorize(req, 'write');
+    const { bin, actor } = await authorize(req, 'write');
     await store.clearRequests(bin.id);
+    if (bin.workspaceId && actor.type !== 'token' && access) {
+      await writeAudit(access.team, bins.now(), {
+        workspaceId: bin.workspaceId,
+        actor,
+        action: 'bin-cleared',
+        targetType: 'bin',
+        targetId: bin.id,
+        targetLabel: bin.name,
+      });
+    }
     bus.publish(bin.id, { type: 'cleared' });
     return reply.code(204).send();
   });
 
   app.get<BinParams>('/api/v1/bins/:binId/search', async (req) => {
-    const bin = await authorize(req, 'read');
+    const { bin } = await authorize(req, 'read');
     const { q, limit } = searchRequestsQuerySchema.parse(req.query);
     return queries.search(bin.id, q, limit);
   });
 
   app.get<RequestParams>('/api/v1/bins/:binId/requests/:requestId', async (req) => {
-    const bin = await authorize(req, 'read');
+    const { bin } = await authorize(req, 'read');
     const { redact } = detailQuerySchema.parse(req.query);
     return queries.detail(bin.id, req.params.requestId, redact);
   });

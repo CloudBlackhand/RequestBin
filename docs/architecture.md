@@ -25,7 +25,8 @@ apps/api            Fastify API (TypeScript)
   src/modules/capture     public capture route, normalisation, capture service
   src/modules/requests    list/detail queries and serializers
   src/modules/realtime    in-process event bus and the SSE route
-  src/modules/storage     BinStore interface, in-memory and PostgreSQL stores, retention job
+  src/modules/storage     BinStore/TeamStore interfaces, in-memory and PostgreSQL stores, retention jobs
+  src/modules/audit       Audit-log writes (who did what, never secrets or bodies)
   src/db                  Drizzle schema, client and migration runner
   drizzle/                generated SQL migrations
 apps/web            Next.js dashboard (App Router, Tailwind)

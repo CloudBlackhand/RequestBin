@@ -8,6 +8,7 @@ import { InMemoryTeamStore } from './modules/storage/in-memory-team-store';
 import { PostgresStore } from './modules/storage/postgres-store';
 import { PostgresTeamStore } from './modules/storage/postgres-team-store';
 import { startRetentionCleanup } from './modules/storage/retention-cleanup';
+import { startWorkspaceRetention } from './modules/storage/workspace-retention';
 
 async function main() {
   const config = loadConfig();
@@ -42,12 +43,24 @@ async function main() {
     config.AUTH_MODE === 'off'
       ? () => undefined
       : startSessionCleanup(teamStore, config.CLEANUP_INTERVAL_SECONDS, () => new Date(), app.log);
+  // No workspaces exist when auth is off, so there is nothing to enforce.
+  const stopWorkspaceRetention =
+    config.AUTH_MODE === 'off'
+      ? () => undefined
+      : startWorkspaceRetention(
+          store,
+          teamStore,
+          config.CLEANUP_INTERVAL_SECONDS,
+          () => new Date(),
+          app.log,
+        );
   let shuttingDown = false;
   const shutdown = async () => {
     if (shuttingDown) return;
     shuttingDown = true;
     stopCleanup();
     stopSessionCleanup();
+    stopWorkspaceRetention();
     try {
       await app.close();
       await database?.pool.end();

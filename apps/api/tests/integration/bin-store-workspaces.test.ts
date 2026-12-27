@@ -56,7 +56,7 @@ describe.each(availableStoreKinds())('BinStore contract: workspace bins (%s)', (
       createdAt: T0,
     });
     for (const id of ['wsp_1', 'wsp_2']) {
-      await team.createWorkspace({ id, name: id, createdAt: T0 }, 'usr_a');
+      await team.createWorkspace({ id, name: id, retentionSeconds: null, createdAt: T0 }, 'usr_a');
     }
   });
 
@@ -103,5 +103,26 @@ describe.each(availableStoreKinds())('BinStore contract: workspace bins (%s)', (
     expect(await store.getBin('bin_other')).not.toBeNull();
     expect(await store.countRequests('bin_other')).toBe(1);
     expect(await store.getBin('bin_anon')).not.toBeNull();
+  });
+
+  it('purges only the workspace bins created before the cutoff, however alive', async () => {
+    await store.createBin(bin('bin_old_live', { workspaceId: 'wsp_1', createdAt: at(1) }));
+    await store.createBin(
+      bin('bin_old_gone', { workspaceId: 'wsp_1', createdAt: at(2), deletedAt: at(3) }),
+    );
+    await store.createBin(bin('bin_young', { workspaceId: 'wsp_1', createdAt: at(100) }));
+    await store.createBin(bin('bin_other', { workspaceId: 'wsp_2', createdAt: at(1) }));
+    await store.createBin(bin('bin_anon', { createdAt: at(1) }));
+    await store.addRequest(request('bin_old_live'), limits);
+
+    const removed = await store.purgeWorkspaceBinsBefore('wsp_1', at(50));
+    expect([...removed].sort()).toEqual(['bin_old_gone', 'bin_old_live']);
+    expect(await store.getBin('bin_old_live')).toBeNull();
+    expect(await store.countRequests('bin_old_live')).toBe(0);
+    expect(await store.getBin('bin_young')).not.toBeNull();
+    expect(await store.getBin('bin_other')).not.toBeNull();
+    expect(await store.getBin('bin_anon')).not.toBeNull();
+    // Running it again is a no-op, so instances racing the same cleanup do no harm.
+    expect(await store.purgeWorkspaceBinsBefore('wsp_1', at(50))).toEqual([]);
   });
 });

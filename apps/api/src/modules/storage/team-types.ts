@@ -1,4 +1,4 @@
-import type { WorkspaceRole } from '@requestbin/shared';
+import type { AuditAction, WorkspaceRole } from '@requestbin/shared';
 
 export class EmailTakenError extends Error {
   constructor() {
@@ -72,11 +72,43 @@ export interface TeamStore extends WorkspaceStore {
   listApiKeys(workspaceId: string): Promise<ApiKeyRecord[]>;
   /** Revokes a key of that workspace. False when it does not exist there or is already revoked. */
   revokeApiKey(workspaceId: string, keyId: string, now: Date): Promise<boolean>;
+
+  /** Several at once: a sign-in lands in every workspace the person belongs to. */
+  createAuditEntries(entries: AuditEntryRecord[]): Promise<void>;
+  /** Newest first. */
+  listAuditEntries(
+    workspaceId: string,
+    page: { limit: number; offset: number },
+  ): Promise<AuditEntryRecord[]>;
+  /** Retention enforcement: removes entries older than the cutoff, returns how many. */
+  deleteAuditEntriesBefore(workspaceId: string, cutoff: Date): Promise<number>;
+
+  setWorkspaceRetention(id: string, retentionSeconds: number | null): Promise<void>;
+  /** Every workspace that limits how long it keeps things, for the retention job. */
+  listRetentionPolicies(): Promise<{ workspaceId: string; retentionSeconds: number }[]>;
 }
 
 export interface WorkspaceRecord {
   id: string;
   name: string;
+  /** Hard cap on how long the workspace's bins and audit entries are kept. Null: no extra limit. */
+  retentionSeconds: number | null;
+  createdAt: Date;
+}
+
+export interface AuditEntryRecord {
+  id: string;
+  workspaceId: string;
+  actorType: 'user' | 'key';
+  actorId: string;
+  /** E-mail or key name, frozen at the time: the record must survive the actor leaving. */
+  actorLabel: string;
+  action: AuditAction;
+  targetType: 'workspace' | 'user' | 'invite' | 'key' | 'bin' | null;
+  targetId: string | null;
+  targetLabel: string | null;
+  /** Small extras like the old and new role. Never a secret, never a request body. */
+  details: Record<string, unknown> | null;
   createdAt: Date;
 }
 

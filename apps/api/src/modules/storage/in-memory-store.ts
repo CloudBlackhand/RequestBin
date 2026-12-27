@@ -66,6 +66,17 @@ export class InMemoryStore implements BinStore {
       .map((b) => ({ ...b }));
   }
 
+  async purgeWorkspaceBinsBefore(workspaceId: string, cutoff: Date) {
+    const ids = [...this.bins.values()]
+      .filter((b) => b.workspaceId === workspaceId && b.createdAt < cutoff)
+      .map((b) => b.id);
+    for (const id of ids) {
+      this.bins.delete(id);
+      this.requests.delete(id);
+    }
+    return ids;
+  }
+
   async deleteWorkspaceBins(workspaceId: string) {
     const ids = [...this.bins.values()]
       .filter((b) => b.workspaceId === workspaceId)
