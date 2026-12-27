@@ -20,6 +20,10 @@ const redact = (message: string) => message.replace(/\b\w+:\/\/\S+/g, '[url]');
 /**
  * LISTEN/NOTIFY over one dedicated connection per instance. A pooled connection cannot be used to
  * listen: it would be handed out to queries and its subscription lost on release.
+ *
+ * Notifications are sent one at a time, each one committed before the next is sent. PostgreSQL
+ * delivers notifications in commit order, so receivers see this instance's events in the order they
+ * were published — without this, pooled connections could reorder them.
  */
 export function createPgNotifyChannel(options: PgNotifyOptions): NotifyChannel {
   const {
@@ -31,9 +35,16 @@ export function createPgNotifyChannel(options: PgNotifyOptions): NotifyChannel {
     pingIntervalMs = 30_000,
   } = options;
 
+  let sending: Promise<unknown> = Promise.resolve();
+
   return {
-    async notify(payload) {
-      await pool.query('select pg_notify($1, $2)', [NOTIFY_CHANNEL, payload]);
+    notify(payload) {
+      const sent = sending.then(() =>
+        pool.query('select pg_notify($1, $2)', [NOTIFY_CHANNEL, payload]),
+      );
+      // A failed notification must not jam the queue, but the caller still gets the rejection.
+      sending = sent.catch(() => undefined);
+      return sent.then(() => undefined);
     },
 
     async listen(onMessage, onReconnect) {

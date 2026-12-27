@@ -51,6 +51,19 @@ describe.runIf(kind === 'pglite' || kind === 'pg')(`notify channel contract (${k
     await stopB();
   });
 
+  it('keeps the order even when notifications are fired without waiting, as the event bus does', async () => {
+    const { make } = await channelFor();
+    const channel = make();
+    const got: string[] = [];
+    const stop = await channel.listen((p) => got.push(p), vi.fn());
+    const count = 20;
+    const expected = Array.from({ length: count }, (_, i) => `n${i}`);
+    await Promise.all(expected.map((n) => channel.notify(n)));
+    expect(await until(() => got.length === count)).toBe(true);
+    expect(got).toEqual(expected);
+    await stop();
+  });
+
   it('carries payloads close to the NOTIFY limit and keeps unicode intact', async () => {
     const { make } = await channelFor();
     const channel = make();

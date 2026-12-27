@@ -134,16 +134,19 @@ describe(`two API instances sharing one database (${kind})`, () => {
     stream.close();
   });
 
-  it('keeps ordering: a request captured just before a clear arrives before it', async () => {
+  it('delivers captured requests in order, and a clear after them arrives last', async () => {
     const [a, b] = [await startInstance(), await startInstance()];
     const { bin, auth } = await createBin(a.app);
     const stream = await openStream(b.url, bin.id, auth);
     await stream.next();
-    for (let i = 0; i < 5; i++) await post(a, bin.id, { method: 'POST', body: String(i) });
+    // Requests carry only a reference; one read after its row is gone is skipped, so the clear
+    // is sent only once every request arrived — the order check itself stays deterministic.
+    for (let i = 0; i < 5; i++) {
+      await post(a, bin.id, { method: 'POST', body: String(i) });
+      expect((await stream.next()).data).toMatchObject({ method: 'POST' });
+    }
     await fetch(`${a.url}/api/v1/bins/${bin.id}/requests`, { method: 'DELETE', headers: auth });
-    const seen: string[] = [];
-    for (let i = 0; i < 6; i++) seen.push((await stream.next()).event);
-    expect(seen).toEqual(['request', 'request', 'request', 'request', 'request', 'cleared']);
+    expect((await stream.next()).event).toBe('cleared');
     stream.close();
   });
 
