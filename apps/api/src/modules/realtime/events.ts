@@ -12,6 +12,12 @@ export type BinEventListener = (event: BinEvent) => void;
 export class EventBus {
   private listeners = new Map<string, Set<BinEventListener>>();
   private closers = new Set<() => void>();
+  private remote: ((binId: string, event: BinEvent) => void) | null = null;
+
+  /** Forwards what is published here to other API instances (see `linkBus`). */
+  setRemote(forward: ((binId: string, event: BinEvent) => void) | null): void {
+    this.remote = forward;
+  }
 
   subscribe(binId: string, listener: BinEventListener): () => void {
     let set = this.listeners.get(binId);
@@ -23,7 +29,18 @@ export class EventBus {
     };
   }
 
+  /** Delivers to this process and tells the other instances. */
   publish(binId: string, event: BinEvent): void {
+    this.publishLocal(binId, event);
+    try {
+      this.remote?.(binId, event);
+    } catch {
+      /* telling other instances must never affect capture */
+    }
+  }
+
+  /** Delivers to this process only. */
+  publishLocal(binId: string, event: BinEvent): void {
     for (const listener of this.listeners.get(binId) ?? []) {
       try {
         listener(event);

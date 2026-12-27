@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import Fastify, {
   type FastifyError,
   type FastifyInstance,
@@ -13,7 +14,9 @@ import { BinService, type Clock } from './modules/bins/bin-service';
 import { captureRoutes } from './modules/capture/capture-routes';
 import { CaptureService } from './modules/capture/capture-service';
 import { RequestQueryService } from './modules/requests/request-query-service';
+import { linkBus, type NotifyChannel } from './modules/realtime/distributed-bus';
 import { EventBus } from './modules/realtime/events';
+import { toSummary } from './modules/requests/serializers';
 import { sseRoutes } from './modules/realtime/sse-routes';
 import { InMemoryStore } from './modules/storage/in-memory-store';
 import type { BinStore } from './modules/storage/types';
@@ -27,6 +30,8 @@ export interface BuildAppOptions {
   logger?: FastifyServerOptions['logger'];
   /** Send structured logs to a stream instead of stdout (used by tests). */
   logStream?: NodeJS.WritableStream;
+  /** Shared by every API instance. When set, realtime events reach streams held by other instances. */
+  notify?: NotifyChannel;
   /** Observes every registered route (used to keep the OpenAPI document honest). */
   onRoute?: (route: { method: string | string[]; url: string }) => void;
 }
@@ -158,6 +163,24 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const bins = new BinService(store, config, clock);
   const queries = new RequestQueryService(store);
   const bus = new EventBus();
+  if (options.notify) {
+    const stopLink = await linkBus(bus, options.notify, {
+      instanceId: randomUUID(),
+      resolveSummary: async (binId, requestId) => {
+        const record = await store.getRequest(binId, requestId);
+        return record ? toSummary(record) : null;
+      },
+      onError: (err, what) =>
+        app.log.warn(
+          {
+            what,
+            err: err instanceof Error ? err.message.replace(/\b\w+:\/\/\S+/g, '[url]') : 'unknown',
+          },
+          'realtime link error',
+        ),
+    });
+    app.addHook('onClose', stopLink);
+  }
   const capture = new CaptureService(store, config, createRequestIdFactory(), clock, bus);
 
   app.get('/health', async () => ({ status: 'ok' }));

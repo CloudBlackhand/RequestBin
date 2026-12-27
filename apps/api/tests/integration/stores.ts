@@ -11,6 +11,7 @@ import type { BinStore } from '../../src/modules/storage/types';
 export type StoreKind = 'memory' | 'pglite' | 'pg';
 
 let pglite: Database | undefined;
+let rawPglite: PGlite | undefined;
 let pgDatabase: ReturnType<typeof createDatabase> | undefined;
 
 async function resetTables(db: Database) {
@@ -21,7 +22,8 @@ export async function createStore(kind: StoreKind): Promise<BinStore> {
   if (kind === 'memory') return new InMemoryStore();
   if (kind === 'pglite') {
     if (!pglite) {
-      const db = drizzlePglite(new PGlite(), { schema });
+      rawPglite = new PGlite();
+      const db = drizzlePglite(rawPglite, { schema });
       await migratePglite(db, { migrationsFolder: MIGRATIONS_FOLDER });
       pglite = db;
     }
@@ -36,6 +38,18 @@ export async function createStore(kind: StoreKind): Promise<BinStore> {
   }
   await resetTables(pgDatabase.db);
   return new PostgresStore(pgDatabase.db);
+}
+
+/** The PGlite behind the pglite store. Call createStore('pglite') first. */
+export function getPglite(): PGlite {
+  if (!rawPglite) throw new Error('createStore(pglite) has not run yet');
+  return rawPglite;
+}
+
+/** The database behind the pg store. Call createStore('pg') first. */
+export function getPgDatabase(): ReturnType<typeof createDatabase> {
+  if (!pgDatabase) throw new Error('createStore(pg) has not run yet');
+  return pgDatabase;
 }
 
 export const currentStoreKind = (): StoreKind => (process.env.TEST_STORE as StoreKind) ?? 'memory';
