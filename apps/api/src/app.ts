@@ -24,6 +24,8 @@ import type { TeamStore } from './modules/storage/team-types';
 import type { BinStore } from './modules/storage/types';
 import { authRoutes } from './modules/auth/auth-routes';
 import { AuthService } from './modules/auth/auth-service';
+import { workspaceRoutes } from './modules/workspaces/workspace-routes';
+import { WorkspaceService } from './modules/workspaces/workspace-service';
 
 const MANAGEMENT_BODY_LIMIT_BYTES = 64 * 1024;
 
@@ -134,7 +136,11 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
       } else if (path.startsWith('/api/')) {
         enforce(management, req.ip);
         if (req.method === 'POST' && path === '/api/v1/bins') enforce(createBin, req.ip);
-        const signingIn = path === '/api/v1/auth/login' || path === '/api/v1/auth/register';
+        const signingIn =
+          path === '/api/v1/auth/login' ||
+          path === '/api/v1/auth/register' ||
+          path === '/api/v1/invites/preview' ||
+          path === '/api/v1/invites/accept';
         if (req.method === 'POST' && signingIn) enforce(authIp, req.ip);
       }
     });
@@ -200,6 +206,8 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   if (config.AUTH_MODE !== 'off') {
     const auth = new AuthService(teamStore, config, clock);
     await app.register(authRoutes, { auth, config, limitAccount });
+    const workspaces = new WorkspaceService(teamStore, config, clock);
+    await app.register(workspaceRoutes, { auth, workspaces });
   }
   await app.register(binRoutes, { bins, queries, store, bus });
   await app.register(sseRoutes, {

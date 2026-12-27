@@ -20,6 +20,7 @@ servers:
     description: Local development
 tags:
   - name: Accounts
+  - name: Workspaces
   - name: Bins
   - name: Requests
   - name: Realtime
@@ -156,6 +157,272 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ApiError' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces:
+    get:
+      tags: [Workspaces]
+      summary: The workspaces you belong to
+      operationId: listWorkspaces
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Your workspaces, with your role in each.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  required: [items],
+                  properties:
+                    {
+                      items: { type: array, items: { $ref: '#/components/schemas/WorkspaceView' } },
+                    },
+                }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Workspaces]
+      summary: Create a workspace
+      operationId: createWorkspace
+      description: Any signed-in user can create one and becomes its owner.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceInput' }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceView' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces/{workspaceId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      summary: Read a workspace
+      operationId: getWorkspace
+      description: 'Needs the role viewer or higher.'
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceView' }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    patch:
+      tags: [Workspaces]
+      summary: Rename a workspace
+      operationId: renameWorkspace
+      description: 'Needs the role admin or higher.'
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WorkspaceInput' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceView' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Workspaces]
+      summary: Delete a workspace
+      operationId: deleteWorkspace
+      description: 'Needs the role owner or higher.'
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces/{workspaceId}/members:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      summary: List the members
+      operationId: listMembers
+      description: 'Needs the role viewer or higher.'
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  required: [items],
+                  properties:
+                    { items: { type: array, items: { $ref: '#/components/schemas/MemberView' } } },
+                }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces/{workspaceId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/UserId'
+    patch:
+      tags: [Workspaces]
+      summary: Change a member's role
+      operationId: setMemberRole
+      description: 'Needs the role admin or higher.'
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RoleInput' }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MemberView' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    delete:
+      tags: [Workspaces]
+      summary: Remove a member, or leave
+      operationId: removeMember
+      description: 'Needs the role admin or higher.'
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces/{workspaceId}/invites:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      summary: List pending invitations
+      operationId: listInvites
+      description: 'Needs the role admin or higher.'
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  required: [items],
+                  properties:
+                    { items: { type: array, items: { $ref: '#/components/schemas/InviteView' } } },
+                }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Workspaces]
+      summary: Invite someone
+      operationId: createInvite
+      description: 'Needs the role admin or higher.'
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/InviteInput' }
+      responses:
+        '201':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedInvite' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces/{workspaceId}/invites/{inviteId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/InviteId'
+    delete:
+      tags: [Workspaces]
+      summary: Revoke an invitation
+      operationId: revokeInvite
+      description: 'Needs the role admin or higher.'
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/invites/preview:
+    post:
+      tags: [Workspaces]
+      summary: See what an invitation is for
+      operationId: previewInvite
+      description: Needs only the token. Unknown, used, revoked and expired invitations all answer the same `404 INVITE_INVALID`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenInput' }
+      responses:
+        '200':
+          description: The workspace name, the role and the e-mail the invitation is locked to, if any.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/InvitePreview' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '404': { $ref: '#/components/responses/InviteInvalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/invites/accept:
+    post:
+      tags: [Workspaces]
+      summary: Join a workspace with an invitation
+      operationId: acceptInvite
+      description: For someone who already has an account. A new person registers with the token instead.
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TokenInput' }
+      responses:
+        '200':
+          description: Joined.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WorkspaceView' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '404': { $ref: '#/components/responses/InviteInvalid' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/bins:
     post:
@@ -414,6 +681,21 @@ components:
       scheme: bearer
       description: A session token from `/api/v1/auth/login` or `/api/v1/auth/register`.
   parameters:
+    WorkspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema: { type: string, example: wsp_7xKp9mQ2vR4nT8wZ1aB3cD5e }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string }
+    InviteId:
+      name: inviteId
+      in: path
+      required: true
+      schema: { type: string }
     BinId:
       name: binId
       in: path
@@ -427,6 +709,26 @@ components:
           schema: { $ref: '#/components/schemas/ApiError' }
     Unauthorized:
       description: Missing or invalid management credential, or unknown bin.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Forbidden:
+      description: You belong to the workspace but your role does not allow this (`FORBIDDEN`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    WorkspaceNotFound:
+      description: No such workspace, or you are not a member. The two cannot be told apart.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    InviteInvalid:
+      description: The invitation is unknown, used, revoked, expired or locked to another e-mail (`INVITE_INVALID`).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiError' }
+    Conflict:
+      description: A workspace needs an owner (`LAST_OWNER`), you already belong to it (`ALREADY_MEMBER`) or the e-mail is taken (`EMAIL_TAKEN`).
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
@@ -502,6 +804,88 @@ components:
     options: *capture-op
     head: *capture-op
   schemas:
+    WorkspaceInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+    WorkspaceView:
+      type: object
+      required: [id, name, createdAt, role]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        role: { $ref: '#/components/schemas/WorkspaceRole' }
+    WorkspaceRole:
+      type: string
+      enum: [viewer, member, admin, owner]
+    RoleInput:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: '#/components/schemas/WorkspaceRole' }
+    MemberView:
+      type: object
+      required: [userId, email, name, role, joinedAt]
+      properties:
+        userId: { type: string }
+        email: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/WorkspaceRole' }
+        joinedAt: { type: string, format: date-time }
+    InviteInput:
+      type: object
+      required: [role]
+      properties:
+        role: { $ref: '#/components/schemas/WorkspaceRole' }
+        email:
+          {
+            type: string,
+            format: email,
+            description: 'When set, only an account with this e-mail can use the invitation.',
+          }
+        ttlSeconds:
+          { type: integer, minimum: 60, maximum: 2592000, description: 'Defaults to 7 days.' }
+    InviteView:
+      type: object
+      required: [id, role, email, createdBy, createdAt, expiresAt]
+      properties:
+        id: { type: string }
+        role: { $ref: '#/components/schemas/WorkspaceRole' }
+        email: { type: string, nullable: true }
+        createdBy: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+    CreatedInvite:
+      allOf:
+        - $ref: '#/components/schemas/InviteView'
+        - type: object
+          required: [token, link]
+          properties:
+            token:
+              {
+                type: string,
+                description: 'The secret half of the invitation (`rbi_...`), shown once.',
+              }
+            link:
+              {
+                type: string,
+                description: 'The link to send, which opens the dashboard on the invitation.',
+              }
+    TokenInput:
+      type: object
+      required: [token]
+      properties:
+        token: { type: string, maxLength: 200 }
+    InvitePreview:
+      type: object
+      required: [workspaceName, role, email, expiresAt]
+      properties:
+        workspaceName: { type: string }
+        role: { $ref: '#/components/schemas/WorkspaceRole' }
+        email: { type: string, nullable: true }
+        expiresAt: { type: string, format: date-time }
     AuthConfig:
       type: object
       required: [mode, registrationOpen]
@@ -530,6 +914,12 @@ components:
         email: { type: string, format: email, maxLength: 254 }
         name: { type: string, minLength: 1, maxLength: 100 }
         password: { type: string, minLength: 10, maxLength: 128 }
+        inviteToken:
+          {
+            type: string,
+            maxLength: 200,
+            description: 'An invitation token. With it anyone can create an account, and joins the invited workspace with the invited role.',
+          }
     LoginInput:
       type: object
       required: [email, password]
@@ -557,6 +947,13 @@ components:
                 - UNAUTHORIZED
                 - INVALID_CREDENTIALS
                 - REGISTRATION_CLOSED
+                - FORBIDDEN
+                - WORKSPACE_NOT_FOUND
+                - MEMBER_NOT_FOUND
+                - INVITE_INVALID
+                - LAST_OWNER
+                - ALREADY_MEMBER
+                - EMAIL_TAKEN
                 - BIN_NOT_FOUND
                 - REQUEST_NOT_FOUND
                 - NOT_FOUND

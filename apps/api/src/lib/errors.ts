@@ -18,6 +18,24 @@ export const errors = {
   signInRequired: () => new AppError(401, 'UNAUTHORIZED', 'Sign in to continue.'),
   registrationClosed: () =>
     new AppError(403, 'REGISTRATION_CLOSED', 'Registration is by invitation.'),
+  forbidden: () => new AppError(403, 'FORBIDDEN', 'Your role does not allow this.'),
+  workspaceNotFound: () => new AppError(404, 'WORKSPACE_NOT_FOUND', 'Workspace not found.'),
+  memberNotFound: () => new AppError(404, 'MEMBER_NOT_FOUND', 'Member not found.'),
+  inviteInvalid: () =>
+    new AppError(404, 'INVITE_INVALID', 'This invitation is not valid. Ask for a new one.'),
+  lastOwner: () =>
+    new AppError(
+      409,
+      'LAST_OWNER',
+      'A workspace needs at least one owner. Make someone else an owner first.',
+    ),
+  alreadyMember: () => new AppError(409, 'ALREADY_MEMBER', 'You already belong to this workspace.'),
+  emailTaken: () =>
+    new AppError(
+      409,
+      'EMAIL_TAKEN',
+      'An account with this e-mail already exists. Sign in and accept the invitation instead.',
+    ),
   binNotFound: () => new AppError(404, 'BIN_NOT_FOUND', 'Bin not found.'),
   requestNotFound: () => new AppError(404, 'REQUEST_NOT_FOUND', 'Request not found.'),
   binExpired: () => new AppError(410, 'BIN_EXPIRED', 'This bin has expired.'),

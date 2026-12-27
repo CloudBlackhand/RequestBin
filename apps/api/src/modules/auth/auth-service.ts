@@ -5,11 +5,18 @@ import {
   generateSessionId,
   generateSessionToken,
   generateUserId,
+  generateWorkspaceId,
   hashToken,
   parseBearerToken,
 } from '../../lib/security';
 import type { Clock } from '../bins/bin-service';
-import type { SessionRecord, TeamStore, UserRecord } from '../storage/team-types';
+import {
+  EmailTakenError,
+  type SessionRecord,
+  type TeamStore,
+  type UserRecord,
+} from '../storage/team-types';
+import { findUsableInvite } from '../workspaces/workspace-service';
 
 /** Writing a session's last-used time on every call would turn each read into a write. */
 const TOUCH_AFTER_MS = 60_000;
@@ -68,7 +75,40 @@ export class AuthService {
       passwordHash: await hashPassword(input.password, this.config.PASSWORD_SCRYPT_LOG_N),
       createdAt: this.clock(),
     };
-    if (!(await this.team.createFirstUser(user))) throw errors.registrationClosed();
+    const workspace = {
+      id: generateWorkspaceId(),
+      name: `${user.name}'s workspace`.slice(0, 80),
+      createdAt: user.createdAt,
+    };
+    if (!(await this.team.createFirstUser(user, workspace))) throw errors.registrationClosed();
+    return this.startSession(user, userAgent);
+  }
+
+  /** Creates an account from an invitation. The invitation decides which workspace and role. */
+  async registerWithInvite(
+    input: { email: string; name: string; password: string; inviteToken: string },
+    userAgent: string | null,
+  ): Promise<SignedIn> {
+    const now = this.clock();
+    const email = normalizeEmail(input.email);
+    // Checked before hashing, so a bad token cannot be used to make the server do scrypt work.
+    const invite = await findUsableInvite(this.team, input.inviteToken, now);
+    if (!invite || (invite.email && invite.email !== email)) throw errors.inviteInvalid();
+    const user: UserRecord = {
+      id: generateUserId(),
+      email,
+      name: input.name.trim(),
+      passwordHash: await hashPassword(input.password, this.config.PASSWORD_SCRYPT_LOG_N),
+      createdAt: now,
+    };
+    let result;
+    try {
+      result = await this.team.acceptInvite(invite.id, now, { newUser: user });
+    } catch (err) {
+      if (err instanceof EmailTakenError) throw errors.emailTaken();
+      throw err;
+    }
+    if (result !== 'ok') throw errors.inviteInvalid();
     return this.startSession(user, userAgent);
   }
 

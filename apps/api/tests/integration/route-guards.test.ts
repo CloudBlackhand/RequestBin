@@ -9,13 +9,18 @@ const PUBLIC = new Set([
   'GET /api/v1/auth/config',
   'POST /api/v1/auth/register',
   'POST /api/v1/auth/login',
+  'POST /api/v1/invites/preview',
 ]);
 /** Account routes that act on the signed-in user and so need a live session. */
 const SESSION = new Set([
   'GET /api/v1/auth/me',
   'POST /api/v1/auth/logout',
   'POST /api/v1/auth/password',
+  'POST /api/v1/invites/accept',
 ]);
+/** Workspace routes are all session routes; `workspace-access.test.ts` checks who may use each. */
+const isSession = (r: Route) =>
+  SESSION.has(`${r.method} ${r.url}`) || r.url.startsWith('/api/v1/workspaces');
 const CAPTURE = /^\/b\/:binId(\/\*)?$/;
 const MANAGEMENT = '/api/v1/bins/:binId';
 
@@ -61,7 +66,7 @@ describe('route guards', () => {
       .filter(
         (r) =>
           !PUBLIC.has(`${r.method} ${r.url}`) &&
-          !SESSION.has(`${r.method} ${r.url}`) &&
+          !isSession(r) &&
           !CAPTURE.test(r.url) &&
           !isManagement(r),
       )
@@ -126,8 +131,10 @@ describe('route guards', () => {
   it('rejects every session route without a live session', async () => {
     const app = await createTestApp({ AUTH_MODE: 'optional', RATE_LIMIT_ENABLED: 'false' });
     try {
-      const routes = (await registeredRoutes()).filter((r) => SESSION.has(`${r.method} ${r.url}`));
-      expect(routes).toHaveLength(SESSION.size);
+      const routes = (await registeredRoutes()).filter(
+        (r) => isSession(r) && r.method !== 'HEAD' && r.method !== 'OPTIONS',
+      );
+      expect(routes.length).toBeGreaterThan(SESSION.size);
       for (const route of routes) {
         for (const headers of [{}, { authorization: 'Bearer rbs_nope' }]) {
           const res = await app.app.inject({

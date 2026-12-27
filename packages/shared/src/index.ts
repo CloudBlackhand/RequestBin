@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 export * from './export';
 export * from './replay';
+export * from './roles';
 export * from './sse';
 
 export const REDACTED_VALUE = '[REDACTED]';

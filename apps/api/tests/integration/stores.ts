@@ -18,7 +18,7 @@ let rawPglite: PGlite | undefined;
 let pgDatabase: ReturnType<typeof createDatabase> | undefined;
 
 async function resetTables(db: Database) {
-  await db.execute(sql`TRUNCATE TABLE bins, users CASCADE`);
+  await db.execute(sql`TRUNCATE TABLE bins, users, workspaces CASCADE`);
 }
 
 export async function createStore(kind: StoreKind): Promise<BinStore> {

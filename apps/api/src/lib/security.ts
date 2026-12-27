@@ -10,6 +10,14 @@ export const generateManagementToken = (): string =>
 
 export const generateUserId = (): string => `usr_${randomBytes(12).toString('base64url')}`;
 
+export const generateWorkspaceId = (): string => `wsp_${randomBytes(12).toString('base64url')}`;
+
+export const generateInviteId = (): string => `inv_${randomBytes(12).toString('base64url')}`;
+
+/** The secret half of an invite link. Only its hash is stored. */
+export const generateInviteToken = (): string =>
+  `rbi_${randomBytes(TOKEN_BYTES).toString('base64url')}`;
+
 export const generateSessionId = (): string => `ses_${randomBytes(12).toString('base64url')}`;
 
 export const generateSessionToken = (): string =>

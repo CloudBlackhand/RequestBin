@@ -13,6 +13,7 @@ const registerSchema = z.object({
   email,
   name: z.string().trim().min(1).max(100),
   password: newPassword,
+  inviteToken: z.string().min(1).max(200).optional(),
 });
 
 const loginSchema = z.object({
@@ -43,7 +44,11 @@ export async function authRoutes(app: FastifyInstance, opts: AuthRoutesOptions) 
 
   app.post('/api/v1/auth/register', async (req, reply) => {
     const input = registerSchema.parse(req.body);
-    const signedIn = await auth.registerFirstUser(input, agent(req.headers['user-agent']));
+    const ua = agent(req.headers['user-agent']);
+    const { inviteToken, ...account } = input;
+    const signedIn = inviteToken
+      ? await auth.registerWithInvite({ ...account, inviteToken }, ua)
+      : await auth.registerFirstUser(account, ua);
     return reply.code(201).send(signedIn);
   });
 
