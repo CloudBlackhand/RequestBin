@@ -10,6 +10,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { mergeSummaries, reconcileSummaries } from '@/lib/format';
 import { readBinStream, StreamError, type StreamEvent } from '@/lib/sse';
+import { getSession } from '@/lib/session';
 import { forgetBin, getStoredBin, markBinDeleted, saveBin, tokenFromHash } from '@/lib/storage';
 
 export type Phase =
@@ -88,7 +89,8 @@ export function useBinDashboard(binId: string, paused: boolean) {
         setPhase({ kind: 'expired' });
         return;
       }
-      const resolved = incomingTokens.get(binId) ?? stored?.token ?? null;
+      // Workspace bins carry no management token: the session is the credential there.
+      const resolved = incomingTokens.get(binId) ?? stored?.token ?? getSession()?.token ?? null;
       setToken(resolved);
       if (!resolved) setPhase({ kind: 'unauthorized', reason: 'missing' });
     }
@@ -114,14 +116,19 @@ export function useBinDashboard(binId: string, paused: boolean) {
       const live = liveIds.current;
       setItems((prev) => reconcileSummaries(prev, page.items, page.nextCursor !== null, live));
       setNextCursor((prev) => (prev && page.nextCursor ? prev : page.nextCursor));
-      saveBin({
-        id: meta.id,
-        token: token!,
-        name: meta.name,
-        captureUrl: meta.captureUrl,
-        createdAt: meta.createdAt,
-        expiresAt: meta.expiresAt,
-      });
+      // Only anonymous bins belong in the local list: their management token is the
+      // credential. Workspace bins are reached through workspaces, and storing a session
+      // token as if it were a bin token would leak the account credential.
+      if (meta.workspaceId === null && token!.startsWith('mgt_')) {
+        saveBin({
+          id: meta.id,
+          token: token!,
+          name: meta.name,
+          captureUrl: meta.captureUrl,
+          createdAt: meta.createdAt,
+          expiresAt: meta.expiresAt,
+        });
+      }
       setPhase({ kind: 'ready' });
     }
 

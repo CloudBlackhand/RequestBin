@@ -3,7 +3,8 @@
 import { ArrowRight, Clock } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent } from 'react';
-import { api, ApiError } from '@/lib/api';
+import { api, ApiError, auth } from '@/lib/api';
+import { getSession } from '@/lib/session';
 import { formatRemaining } from '@/lib/format';
 import { listStoredBins, saveBin, type StoredBin } from '@/lib/storage';
 import { Button } from './ui';
@@ -21,27 +22,41 @@ export function CreateBin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<StoredBin[]>([]);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
 
-  useEffect(() => setRecent(listStoredBins()), []);
+  useEffect(() => {
+    setRecent(listStoredBins());
+    auth
+      .config()
+      .then((c) => setNeedsSignIn(c.mode === 'required' && !getSession()))
+      .catch(() => {});
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
-      const bin = await api.createBin({
-        ttlSeconds: ttl,
-        ...(name.trim() && { name: name.trim() }),
-      });
-      if (!bin.managementToken) throw new Error('The server did not return a management token.');
-      saveBin({
-        id: bin.id,
-        token: bin.managementToken,
-        name: bin.name,
-        captureUrl: bin.captureUrl,
-        createdAt: bin.createdAt,
-        expiresAt: bin.expiresAt,
-      });
+      const session = getSession();
+      const bin = await api.createBin(
+        {
+          ttlSeconds: ttl,
+          ...(name.trim() && { name: name.trim() }),
+        },
+        session?.token,
+      );
+      // Anonymous bins return a management token to keep; workspace bins are opened
+      // through the session instead, and there is nothing to store locally.
+      if (bin.managementToken) {
+        saveBin({
+          id: bin.id,
+          token: bin.managementToken,
+          name: bin.name,
+          captureUrl: bin.captureUrl,
+          createdAt: bin.createdAt,
+          expiresAt: bin.expiresAt,
+        });
+      }
       router.push(`/dashboard/${bin.id}`);
     } catch (err) {
       setError(
@@ -53,6 +68,20 @@ export function CreateBin() {
       );
       setBusy(false);
     }
+  }
+
+  if (needsSignIn) {
+    return (
+      <div className="mt-8 rounded-xl border border-line bg-surface p-5 text-center shadow-card">
+        <p className="text-sm text-fg-muted">This install requires an account to create bins.</p>
+        <a
+          href="/login"
+          className="mt-3 inline-flex h-9 items-center rounded-md bg-accent px-4 text-sm font-medium text-accent-fg hover:bg-accent-hover"
+        >
+          Sign in
+        </a>
+      </div>
+    );
   }
 
   return (
