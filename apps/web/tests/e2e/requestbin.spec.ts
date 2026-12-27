@@ -227,6 +227,44 @@ test('copy as cURL rebuilds the captured request without secrets', async ({ page
   expect(await command()).not.toContain('sk_live_super_secret');
 });
 
+test('edit a captured request and copy it as cURL, with credentials left out', async ({
+  page,
+  request,
+}) => {
+  const { captureUrl } = await createBinViaUi(page);
+  await send(request, `${captureUrl}/hooks/stripe?source=e2e`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer sk_live_super_secret' },
+    data: { event: 'payment.succeeded' },
+  });
+  await page.getByRole('button', { name: /POST/ }).click();
+  await page.getByRole('button', { name: 'Replay' }).click();
+
+  const dialog = page.getByRole('dialog', { name: 'Edit and replay' });
+  await expect(dialog.getByRole('alert')).toHaveText('Enter the URL to send to.');
+  await expect(dialog.getByText(/credentials: authorization/)).toBeVisible();
+
+  await dialog.getByLabel('Send to').fill('http://localhost:3000/webhooks');
+  await dialog.getByLabel('Method').selectOption('PUT');
+  await dialog.getByLabel('Body').fill('{"event":"edited"}');
+  const preview = dialog.getByLabel('cURL command');
+  await expect(preview).toContainText(`curl -X PUT 'http://localhost:3000/webhooks'`);
+  await expect(preview).toContainText(`--data-raw '{"event":"edited"}'`);
+  await expect(preview).not.toContainText('sk_live_super_secret');
+
+  await dialog.getByRole('button', { name: 'Copy as cURL' }).click();
+  await expect
+    .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+    .toContain(`-H 'x-requestbin-replay: `);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Replay' }).click();
+  await expect(page.getByLabel('Send to')).toHaveValue(
+    'http://localhost:3000/webhooks/hooks/stripe?source=e2e',
+  );
+});
+
 test('custom response: configure, receive it, then reset to the default', async ({
   page,
   request,

@@ -1,4 +1,4 @@
-import type { CapturedRequestDetail } from '@requestbin/shared';
+import type { CapturedRequestDetail, ReplayPlan } from '@requestbin/shared';
 
 const shellQuote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 
@@ -38,4 +38,28 @@ export function requestToCurl(detail: CapturedRequestDetail, captureUrl: string)
   return binary && body.sizeBytes > 0
     ? `printf '%s' ${shellQuote(body.raw)} | base64 -d | ${command}`
     : command;
+}
+
+/** Turns an edited replay into a cURL command that sends exactly that request from a terminal. */
+export function planToCurl(plan: ReplayPlan): string {
+  const method = plan.method === 'GET' ? '' : plan.method === 'HEAD' ? '-I ' : `-X ${plan.method} `;
+  const parts = [`curl ${method}${shellQuote(plan.url)}`];
+  for (const [name, value] of plan.headers) parts.push(`-H ${shellQuote(`${name}: ${value}`)}`);
+
+  const hasBody = !!plan.body?.length;
+  let text: string | null = null;
+  if (hasBody) {
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(plan.body);
+    } catch {
+      text = null;
+    }
+    if (text?.includes('\u0000')) text = null;
+    parts.push(text === null ? '--data-binary @-' : `--data-raw ${shellQuote(text)}`);
+  }
+  const command = parts.join(' \\\n  ');
+  if (!hasBody || text !== null) return command;
+  let binary = '';
+  for (const byte of plan.body!) binary += String.fromCharCode(byte);
+  return `printf '%s' ${shellQuote(btoa(binary))} | base64 -d | ${command}`;
 }

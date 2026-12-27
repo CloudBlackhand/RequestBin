@@ -45,3 +45,21 @@ export function tokenFromHash(hash: string): string | null {
   const value = new URLSearchParams(hash.replace(/^#/, '')).get('token');
   return value && /^mgt_[A-Za-z0-9_-]+$/.test(value) ? value : null;
 }
+
+const REPLAY_TARGET_KEY = 'requestbin:replayTarget';
+
+export function recallReplayTarget(): string | null {
+  try {
+    return localStorage.getItem(REPLAY_TARGET_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function rememberReplayTarget(target: string): void {
+  try {
+    if (target) localStorage.setItem(REPLAY_TARGET_KEY, target);
+  } catch {
+    // Storage can be unavailable (private mode); the target is just not remembered.
+  }
+}

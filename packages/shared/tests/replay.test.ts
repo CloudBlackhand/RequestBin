@@ -1,6 +1,8 @@
-import type { CapturedRequestDetail } from '@requestbin/shared';
+import type { CapturedRequestDetail } from '../src';
 import { describe, expect, it } from 'vitest';
-import { ReplayError, isAlreadyReplayed, planReplay, REPLAY_HEADER } from '../src/replay';
+import { ReplayError, isAlreadyReplayed, planReplay, REPLAY_HEADER } from '../src';
+
+const text = (b: Uint8Array | undefined) => new TextDecoder().decode(b);
 
 const CAPTURE_URL = 'http://api.test:3001/b/bin_x';
 
@@ -61,7 +63,7 @@ describe('planReplay', () => {
   it('keeps the original method, body and ordinary headers', () => {
     const p = plan();
     expect(p.method).toBe('POST');
-    expect(p.body?.toString()).toBe('{"a":1}');
+    expect(text(p.body)).toBe('{"a":1}');
     expect(p.headers).toContainEqual(['content-type', 'application/json']);
     expect(p.headers.filter(([name]) => name === 'x-debug')).toHaveLength(2);
   });
@@ -129,7 +131,7 @@ describe('planReplay', () => {
       },
     );
     expect(p.method).toBe('PUT');
-    expect(p.body?.toString()).toBe('override');
+    expect(text(p.body)).toBe('override');
     expect(p.headers.filter(([name]) => name === 'content-type')).toEqual([
       ['content-type', 'text/plain'],
     ]);

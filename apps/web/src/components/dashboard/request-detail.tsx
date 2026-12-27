@@ -1,7 +1,15 @@
 'use client';
 
 import { REDACTED_VALUE, type CapturedRequestDetail } from '@requestbin/shared';
-import { AlertTriangle, Download, Eye, EyeOff, GitCompareArrows, Lock } from 'lucide-react';
+import {
+  AlertTriangle,
+  Download,
+  Eye,
+  EyeOff,
+  GitCompareArrows,
+  Lock,
+  Repeat2,
+} from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { requestToCurl } from '@/lib/curl';
 import { exportRequest } from '@/lib/download';
@@ -86,12 +94,14 @@ function DetailBody({
   reveal,
   onToggleReveal,
   onCompare,
+  onReplay,
 }: {
   detail: CapturedRequestDetail;
   captureUrl: string;
   reveal: boolean;
   onToggleReveal: () => void;
   onCompare?: () => void;
+  onReplay?: () => void;
 }) {
   const [now] = useState(() => Date.now());
   const queryEntries = Object.entries(detail.query);
@@ -108,6 +118,11 @@ function DetailBody({
             {detail.path}
           </p>
           <CopyButton text={() => requestToCurl(detail, captureUrl)} label="Copy as cURL" />
+          {onReplay && (
+            <Button size="sm" onClick={onReplay} title="Edit this request and copy it as cURL">
+              <Repeat2 className="size-3.5" aria-hidden /> Replay
+            </Button>
+          )}
           {onCompare && (
             <Button size="sm" onClick={onCompare}>
               <GitCompareArrows className="size-3.5" aria-hidden /> Compare
@@ -211,6 +226,7 @@ export function RequestDetail({
   onToggleReveal,
   onRetry,
   onCompare,
+  onReplay,
 }: {
   state: DetailState;
   captureUrl: string;
@@ -218,6 +234,7 @@ export function RequestDetail({
   onToggleReveal: () => void;
   onRetry: () => void;
   onCompare?: () => void;
+  onReplay?: () => void;
 }) {
   if (state.status === 'loading' || state.status === 'idle') {
     return (
@@ -248,6 +265,7 @@ export function RequestDetail({
       reveal={reveal}
       onToggleReveal={onToggleReveal}
       onCompare={onCompare}
+      onReplay={onReplay}
     />
   );
 }
