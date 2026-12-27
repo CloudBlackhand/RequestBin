@@ -1,7 +1,7 @@
 'use client';
 
 import { REDACTED_VALUE, type CapturedRequestDetail } from '@requestbin/shared';
-import { AlertTriangle, Eye, EyeOff, Lock } from 'lucide-react';
+import { AlertTriangle, Eye, EyeOff, GitCompareArrows, Lock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { requestToCurl } from '@/lib/curl';
 import { formatBytes, formatDateTime, formatRelative } from '@/lib/format';
@@ -9,7 +9,7 @@ import { Button, CopyButton, MethodBadge, Skeleton } from '../ui';
 import { BodyView } from './body-view';
 import type { DetailState } from './use-request-detail';
 
-function Section({
+export function Section({
   title,
   count,
   actions,
@@ -84,11 +84,13 @@ function DetailBody({
   captureUrl,
   reveal,
   onToggleReveal,
+  onCompare,
 }: {
   detail: CapturedRequestDetail;
   captureUrl: string;
   reveal: boolean;
   onToggleReveal: () => void;
+  onCompare?: () => void;
 }) {
   const [now] = useState(() => Date.now());
   const queryEntries = Object.entries(detail.query);
@@ -105,6 +107,11 @@ function DetailBody({
             {detail.path}
           </p>
           <CopyButton text={() => requestToCurl(detail, captureUrl)} label="Copy as cURL" />
+          {onCompare && (
+            <Button size="sm" onClick={onCompare}>
+              <GitCompareArrows className="size-3.5" aria-hidden /> Compare
+            </Button>
+          )}
           <CopyButton text={detail.path} label="Copy path" iconOnly variant="ghost" />
         </div>
         <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3">
@@ -188,12 +195,14 @@ export function RequestDetail({
   reveal,
   onToggleReveal,
   onRetry,
+  onCompare,
 }: {
   state: DetailState;
   captureUrl: string;
   reveal: boolean;
   onToggleReveal: () => void;
   onRetry: () => void;
+  onCompare?: () => void;
 }) {
   if (state.status === 'loading' || state.status === 'idle') {
     return (
@@ -223,6 +232,7 @@ export function RequestDetail({
       captureUrl={captureUrl}
       reveal={reveal}
       onToggleReveal={onToggleReveal}
+      onCompare={onCompare}
     />
   );
 }

@@ -6,6 +6,11 @@ All notable changes to RequestBin are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Compare two requests** in the dashboard: summary, query parameters, headers and body side by side, with only the differences shown by default (#39).
+- **`requestbin replay` prints the whole result**: response headers, a formatted body, a binary and truncation notice, and the real size (#38).
+
 ## [0.1.1] - 2026-12-26
 
 The first published release. The `v0.1.0` tag was created prematurely during initial development

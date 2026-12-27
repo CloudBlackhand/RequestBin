@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { sampleCurl } from '@/lib/curl';
 import { formatRemaining } from '@/lib/format';
 import { ConfirmDialog, CopyButton, Logo, Skeleton, ThemeToggle } from '../ui';
+import { CompareView } from './compare-view';
 import { EndpointBar } from './endpoint-bar';
 import { RequestDetail } from './request-detail';
 import { ResponseDialog } from './response-dialog';
@@ -95,6 +96,10 @@ export function Dashboard({ binId }: { binId: string }) {
   const [detailRetry, setDetailRetry] = useState(0);
   const [confirm, setConfirm] = useState<'clear' | 'delete' | null>(null);
   const [responseOpen, setResponseOpen] = useState(false);
+  // `picking`: A is chosen, waiting for B. `viewing`: both chosen.
+  const [compare, setCompare] = useState<
+    { step: 'picking'; a: string } | { step: 'viewing'; a: string; b: string } | null
+  >(null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -102,6 +107,17 @@ export function Dashboard({ binId }: { binId: string }) {
   const detail = useRequestDetail(binId, d.token, selectedId, reveal, detailRetry);
 
   useEffect(() => setReveal(false), [selectedId]);
+
+  useEffect(() => {
+    if (compare?.step !== 'picking') return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setCompare(null);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [compare?.step]);
+
+  useEffect(() => {
+    if (compare && d.phase.kind === 'ready' && d.items.length === 0) setCompare(null);
+  }, [compare, d.items.length, d.phase.kind]);
 
   useEffect(() => {
     if (
@@ -133,6 +149,16 @@ export function Dashboard({ binId }: { binId: string }) {
   const accessLink = `${window.location.origin}/dashboard/${bin.id}#token=${d.token}`;
   const loading = d.phase.kind === 'loading';
 
+  function selectRequest(id: string) {
+    if (compare?.step === 'picking' && id !== compare.a) {
+      setCompare({ step: 'viewing', a: compare.a, b: id });
+      return;
+    }
+    if (compare?.step === 'picking') return;
+    setCompare(null);
+    setSelectedId(id);
+  }
+
   async function runAction(kind: 'clear' | 'delete') {
     setBusy(true);
     setActionError(null);
@@ -140,6 +166,7 @@ export function Dashboard({ binId }: { binId: string }) {
       if (kind === 'clear') {
         await d.clear();
         setSelectedId(null);
+        setCompare(null);
       } else {
         await d.remove();
         router.push('/');
@@ -188,13 +215,16 @@ export function Dashboard({ binId }: { binId: string }) {
 
       <div className="flex min-h-0 flex-1">
         <aside
-          className={`${selectedId ? 'hidden lg:flex' : 'flex'} w-full min-w-0 flex-col border-r border-line bg-surface lg:w-[22rem] lg:shrink-0`}
+          className={`${selectedId && compare?.step !== 'picking' ? 'hidden lg:flex' : 'flex'} w-full min-w-0 flex-col border-r border-line bg-surface lg:w-[22rem] lg:shrink-0`}
         >
           <RequestList
             items={d.items}
             loading={loading}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            onSelect={selectRequest}
+            picking={compare?.step === 'picking'}
+            compareLabels={compare?.step === 'viewing' ? { a: compare.a, b: compare.b } : undefined}
+            onCancelPicking={() => setCompare(null)}
             paused={paused}
             onPausedChange={setPaused}
             pendingCount={d.pending.length}
@@ -208,24 +238,43 @@ export function Dashboard({ binId }: { binId: string }) {
         </aside>
 
         <main
-          className={`${selectedId ? 'block' : 'hidden lg:block'} min-w-0 flex-1 overflow-y-auto bg-canvas`}
+          className={`${selectedId && compare?.step !== 'picking' ? 'block' : 'hidden lg:block'} min-w-0 flex-1 overflow-y-auto bg-canvas`}
         >
           <div className="mx-auto max-w-4xl p-4 sm:p-6">
             {selectedId ? (
               <>
                 <button
-                  onClick={() => setSelectedId(null)}
+                  onClick={() => {
+                    setSelectedId(null);
+                    setCompare(null);
+                  }}
                   className="mb-3 inline-flex cursor-pointer items-center gap-1 text-[13px] font-medium text-fg-muted hover:text-fg lg:hidden"
                 >
                   <ArrowLeft className="size-4" aria-hidden /> All requests
                 </button>
-                <RequestDetail
-                  state={detail}
-                  captureUrl={bin.captureUrl}
-                  reveal={reveal}
-                  onToggleReveal={() => setReveal((v) => !v)}
-                  onRetry={() => setDetailRetry((n) => n + 1)}
-                />
+                {compare?.step === 'viewing' ? (
+                  <CompareView
+                    key={`${compare.a}:${compare.b}`}
+                    binId={bin.id}
+                    token={d.token}
+                    aId={compare.a}
+                    bId={compare.b}
+                    onSwap={() => {
+                      setSelectedId(compare.b);
+                      setCompare({ step: 'viewing', a: compare.b, b: compare.a });
+                    }}
+                    onClose={() => setCompare(null)}
+                  />
+                ) : (
+                  <RequestDetail
+                    state={detail}
+                    captureUrl={bin.captureUrl}
+                    reveal={reveal}
+                    onToggleReveal={() => setReveal((v) => !v)}
+                    onRetry={() => setDetailRetry((n) => n + 1)}
+                    onCompare={() => setCompare({ step: 'picking', a: selectedId })}
+                  />
+                )}
               </>
             ) : loading ? (
               <Skeleton className="h-40" />
