@@ -23,6 +23,8 @@ export const errors = {
   memberNotFound: () => new AppError(404, 'MEMBER_NOT_FOUND', 'Member not found.'),
   inviteInvalid: () =>
     new AppError(404, 'INVITE_INVALID', 'This invitation is not valid. Ask for a new one.'),
+  apiKeyInvalid: () =>
+    new AppError(404, 'API_KEY_INVALID', 'This API key does not exist or is already revoked.'),
   lastOwner: () =>
     new AppError(
       409,

@@ -137,7 +137,17 @@ Anyone who is not in the workspace gets the same `401` as for a bin that does no
 
 With `AUTH_MODE=required`, creating a bin needs a session. The workspace can be left out when the user belongs to exactly one.
 
-API keys follow in the next release.
+### API keys
+
+An API key belongs to a workspace and speaks for it where bins are concerned: it opens the workspace's bins exactly like a person with its role — `viewer` reads, `member` also changes — and it can list the workspace's bins. That is all it can do. Keys are for programs, so they can never carry more than `member`: a leaked key cannot manage people, change settings or mint more keys, and every route for those stays session-only.
+
+```
+POST   /api/v1/workspaces/{id}/keys      admin: create, secret shown once in `token` (rbk_...)
+GET    /api/v1/workspaces/{id}/keys      admin: list, without secrets, revoked included
+DELETE /api/v1/workspaces/{id}/keys/{keyId}   admin: revoke, effective at once
+```
+
+A key can live forever or expire (`ttlSeconds`, at most 365 days). Revoking works on the very next call; the record stays in the list, marked. Deleting the workspace kills its keys; removing the person who created one does not — only their name is forgotten. In the CLI a key goes anywhere a token goes: `requestbin listen <bin> --token rbk_...`.
 
 ## Rate limits
 

@@ -18,6 +18,12 @@ export const generateInviteId = (): string => `inv_${randomBytes(12).toString('b
 export const generateInviteToken = (): string =>
   `rbi_${randomBytes(TOKEN_BYTES).toString('base64url')}`;
 
+export const generateApiKeyId = (): string => `key_${randomBytes(12).toString('base64url')}`;
+
+/** The secret half of an API key. Only its hash is stored. */
+export const generateApiKeyToken = (): string =>
+  `rbk_${randomBytes(TOKEN_BYTES).toString('base64url')}`;
+
 export const generateSessionId = (): string => `ses_${randomBytes(12).toString('base64url')}`;
 
 export const generateSessionToken = (): string =>

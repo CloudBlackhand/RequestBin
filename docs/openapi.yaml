@@ -8,7 +8,7 @@ info:
     There are two kinds of access:
 
     * **Capture** (`/b/{binId}`) is public. Anyone who knows the unguessable bin id can send requests to it. It exposes no read or management operations.
-    * **Management** (`/api/v1/...`) requires the bin's management token as `Authorization: Bearer <token>`. The token is returned once, when the bin is created, and stored only as a hash. A bin made inside a workspace has no token: with accounts on, a session of a workspace member opens it instead (a viewer may read, a member may change).
+    * **Management** (`/api/v1/...`) requires the bin's management token as `Authorization: Bearer <token>`. The token is returned once, when the bin is created, and stored only as a hash. A bin made inside a workspace has no token: with accounts on, a session of a workspace member opens it instead (a viewer may read, a member may change), and so does an API key of that workspace.
 
     Unknown bins and wrong tokens are indistinguishable on management routes (both `401`).
 
@@ -399,6 +399,69 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/WorkspaceNotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces/{workspaceId}/keys:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      summary: List API keys
+      operationId: listApiKeys
+      description: 'Needs the role admin or higher. Keys are listed without secrets, revoked ones included, so the record of what existed survives.'
+      security: [{ session: [] }]
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  required: [items],
+                  properties:
+                    { items: { type: array, items: { $ref: '#/components/schemas/ApiKeyView' } } },
+                }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+    post:
+      tags: [Workspaces]
+      summary: Create an API key
+      operationId: createApiKey
+      description: 'Needs the role admin or higher. The key is shown once, in `token`, and never again. A key carries at most the member role: it opens bins of its workspace exactly like a person with that role, and nothing else.'
+      security: [{ session: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ApiKeyInput' }
+      responses:
+        '201':
+          description: Done.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CreatedApiKey' }
+        '400': { $ref: '#/components/responses/InvalidRequest' }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces/{workspaceId}/keys/{keyId}:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+      - $ref: '#/components/parameters/KeyId'
+    delete:
+      tags: [Workspaces]
+      summary: Revoke an API key
+      operationId: revokeApiKey
+      description: 'Needs the role admin or higher. The key stops working at once; the record stays in the list, marked revoked. An unknown or already revoked key answers `404 API_KEY_INVALID`.'
+      security: [{ session: [] }]
+      responses:
+        '204': { description: Done }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/ApiKeyInvalid' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/workspaces/{workspaceId}/invites/{inviteId}:
     parameters:
       - $ref: '#/components/parameters/WorkspaceId'
@@ -725,6 +788,11 @@ components:
       in: path
       required: true
       schema: { type: string }
+    KeyId:
+      name: keyId
+      in: path
+      required: true
+      schema: { type: string }
     InviteId:
       name: inviteId
       in: path
@@ -756,6 +824,8 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/ApiError' }
+    ApiKeyInvalid:
+      description: The API key is unknown or already revoked (`API_KEY_INVALID`).
     InviteInvalid:
       description: The invitation is unknown, used, revoked, expired or locked to another e-mail (`INVITE_INVALID`).
       content:
@@ -893,6 +963,43 @@ components:
           }
         ttlSeconds:
           { type: integer, minimum: 60, maximum: 2592000, description: 'Defaults to 7 days.' }
+    ApiKeyInput:
+      type: object
+      additionalProperties: false
+      required: [name, role]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        role:
+          type: string
+          enum: [viewer, member]
+          description: 'Never more than member, so a leaked key cannot manage people or mint more keys.'
+        ttlSeconds:
+          type: integer
+          minimum: 60
+          description: 'Optional lifetime, at most 365 days. Without it the key does not expire on its own.'
+    ApiKeyView:
+      type: object
+      required: [id, name, role, createdBy, createdAt, expiresAt, revokedAt]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [viewer, member] }
+        createdBy:
+          type: string
+          nullable: true
+          description: Null when the account that created the key was removed.
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time, nullable: true }
+        revokedAt: { type: string, format: date-time, nullable: true }
+    CreatedApiKey:
+      allOf:
+        - $ref: '#/components/schemas/ApiKeyView'
+        - type: object
+          required: [token]
+          properties:
+            token:
+              type: string
+              description: 'The key itself, rbk_.... Shown once: only its hash is stored.'
     InviteView:
       type: object
       required: [id, role, email, createdBy, createdAt, expiresAt]
@@ -997,6 +1104,7 @@ components:
                 - WORKSPACE_NOT_FOUND
                 - MEMBER_NOT_FOUND
                 - INVITE_INVALID
+                - API_KEY_INVALID
                 - LAST_OWNER
                 - ALREADY_MEMBER
                 - EMAIL_TAKEN
