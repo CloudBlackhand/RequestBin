@@ -96,7 +96,8 @@ export function RequestList({
               type="search"
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search method, path, headers, body"
+              placeholder="Search requests"
+              title="Searches method, path, query, headers and body text"
               aria-label="Filter requests"
               className="h-7 w-full rounded-md border border-line-strong bg-surface pr-7 pl-7 text-xs placeholder:text-fg-subtle focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
             />
