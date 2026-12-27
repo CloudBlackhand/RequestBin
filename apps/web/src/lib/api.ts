@@ -295,12 +295,12 @@ export const shares = {
     request<{ items: BinShare[] }>(`/api/v1/bins/${binId}/shares`, { token }),
   revoke: (binId: string, token: string, shareId: string) =>
     request<void>(`/api/v1/bins/${binId}/shares/${shareId}`, { method: 'DELETE', token }),
-  read: (shareToken: string) => request<SharedBin>(`/api/v1/share/${shareToken}`),
+  read: (shareToken: string) => request<SharedBin>('/api/v1/share', { token: shareToken }),
   requests: (shareToken: string, cursor?: string) => {
     const q = new URLSearchParams();
     if (cursor) q.set('cursor', cursor);
-    return request<RequestListResponse>(`/api/v1/share/${shareToken}/requests?${q}`);
+    return request<RequestListResponse>(`/api/v1/share/requests?${q}`, { token: shareToken });
   },
   request: (shareToken: string, requestId: string) =>
-    request<CapturedRequestDetail>(`/api/v1/share/${shareToken}/requests/${requestId}`),
+    request<CapturedRequestDetail>(`/api/v1/share/requests/${requestId}`, { token: shareToken }),
 };
