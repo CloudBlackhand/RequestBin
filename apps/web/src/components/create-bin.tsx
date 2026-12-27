@@ -33,6 +33,7 @@ export function CreateBin() {
         ttlSeconds: ttl,
         ...(name.trim() && { name: name.trim() }),
       });
+      if (!bin.managementToken) throw new Error('The server did not return a management token.');
       saveBin({
         id: bin.id,
         token: bin.managementToken,

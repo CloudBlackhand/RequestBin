@@ -1,5 +1,5 @@
 import type { BinResponse } from '@requestbin/shared';
-import { and, count, desc, eq, lt, lte, notInArray, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, isNull, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import type * as schema from '../../db/schema';
 import { bins, capturedRequests } from '../../db/schema';
@@ -145,6 +145,27 @@ export class PostgresStore implements BinStore {
     const items = rows.slice(0, limit).map(toRecord);
     const last = items[items.length - 1];
     return { items, nextAfterId: rows.length > limit && last ? last.id : null };
+  }
+
+  async listWorkspaceBins(
+    workspaceId: string,
+    { limit, offset }: { limit: number; offset: number },
+  ) {
+    return this.db
+      .select()
+      .from(bins)
+      .where(and(eq(bins.workspaceId, workspaceId), isNull(bins.deletedAt)))
+      .orderBy(desc(bins.createdAt), desc(bins.id))
+      .limit(limit)
+      .offset(offset);
+  }
+
+  async deleteWorkspaceBins(workspaceId: string) {
+    const rows = await this.db
+      .delete(bins)
+      .where(eq(bins.workspaceId, workspaceId))
+      .returning({ id: bins.id });
+    return rows.map((r) => r.id);
   }
 
   async getRequest(binId: string, requestId: string) {

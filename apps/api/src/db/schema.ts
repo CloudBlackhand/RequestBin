@@ -20,13 +20,18 @@ export const bins = pgTable(
   {
     id: text('id').primaryKey(),
     name: text('name'),
-    managementTokenHash: text('management_token_hash').notNull(),
+    managementTokenHash: text('management_token_hash'),
+    workspaceId: text('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
+    createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: timestamptz('created_at').notNull(),
     expiresAt: timestamptz('expires_at').notNull(),
     deletedAt: timestamptz('deleted_at'),
     response: jsonb('response_json').$type<BinResponse>(),
   },
-  (t) => [index('bins_expires_at_idx').on(t.expiresAt)],
+  (t) => [
+    index('bins_expires_at_idx').on(t.expiresAt),
+    index('bins_workspace_id_created_at_idx').on(t.workspaceId, t.createdAt),
+  ],
 );
 
 export const capturedRequests = pgTable(

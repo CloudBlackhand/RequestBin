@@ -1,4 +1,4 @@
-import type { BinResponse } from '@requestbin/shared';
+import { roleAtLeast, type BinResponse } from '@requestbin/shared';
 import type { Config } from '../../config';
 import { errors } from '../../lib/errors';
 import {
@@ -8,38 +8,57 @@ import {
   parseBearerToken,
   verifyToken,
 } from '../../lib/security';
+import type { AuthService } from '../auth/auth-service';
+import type { TeamStore } from '../storage/team-types';
 import type { BinRecord, BinStore } from '../storage/types';
 
 const DUMMY_HASH = hashToken('requestbin-dummy-token');
 
 export type Clock = () => Date;
 
+/** What a caller wants to do to a bin. Reading needs a viewer, changing anything needs a member. */
+export type Need = 'read' | 'write';
+
+/** The accounts side of authorization, present only when `AUTH_MODE` is not `off`. */
+export interface BinAccess {
+  auth: AuthService;
+  team: TeamStore;
+}
+
 export class BinService {
   constructor(
     private readonly store: BinStore,
     private readonly config: Config,
     private readonly clock: Clock,
+    private readonly access?: BinAccess,
   ) {}
 
   captureUrl(binId: string): string {
     return `${this.config.API_BASE_URL.replace(/\/+$/, '')}/b/${binId}`;
   }
 
-  dashboardUrl(binId: string, token: string): string {
-    return `${this.config.PUBLIC_BASE_URL.replace(/\/+$/, '')}/dashboard/${binId}#token=${token}`;
+  dashboardUrl(binId: string, token: string | null): string {
+    const url = `${this.config.PUBLIC_BASE_URL.replace(/\/+$/, '')}/dashboard/${binId}`;
+    return token ? `${url}#token=${token}` : url;
   }
 
-  async create(input: { name?: string; ttlSeconds?: number }) {
+  /** An anonymous bin gets a management token; a workspace bin gets none, only its workspace's roles. */
+  async create(
+    input: { name?: string; ttlSeconds?: number },
+    owner?: { workspaceId: string; userId: string },
+  ) {
     const ttl = input.ttlSeconds ?? this.config.DEFAULT_BIN_TTL_SECONDS;
     if (ttl > this.config.MAX_BIN_TTL_SECONDS) {
       throw errors.invalidRequest(`ttlSeconds must not exceed ${this.config.MAX_BIN_TTL_SECONDS}.`);
     }
     const now = this.clock();
-    const token = generateManagementToken();
+    const token = owner ? null : generateManagementToken();
     const bin: BinRecord = {
       id: generateBinId(),
       name: input.name ?? null,
-      managementTokenHash: hashToken(token),
+      managementTokenHash: token ? hashToken(token) : null,
+      workspaceId: owner?.workspaceId ?? null,
+      createdBy: owner?.userId ?? null,
       createdAt: now,
       expiresAt: new Date(now.getTime() + ttl * 1000),
       deletedAt: null,
@@ -57,12 +76,36 @@ export class BinService {
     return bin;
   }
 
-  /** Management access: bad token and unknown bin both yield 401. */
-  async authorize(binId: string, authorizationHeader: string | undefined): Promise<BinRecord> {
-    const token = parseBearerToken(authorizationHeader);
+  /**
+   * Management access. A management token opens the one anonymous bin it belongs to. A session opens
+   * a workspace bin when its user has a big enough role there. Whatever the reason a caller is not
+   * let in, an unknown bin and a bin that is not theirs both yield 401, so ids cannot be probed.
+   */
+  async authorize(
+    binId: string,
+    authorizationHeader: string | undefined,
+    need: Need,
+  ): Promise<BinRecord> {
     const bin = await this.store.getBin(binId);
+    const token = parseBearerToken(authorizationHeader);
+
+    if (token?.startsWith('rbs_') && this.access) {
+      const session = await this.access.auth.authenticate(authorizationHeader);
+      const role =
+        bin?.workspaceId && session
+          ? await this.access.team.getRole(bin.workspaceId, session.user.id)
+          : null;
+      if (!bin || !role) throw errors.unauthorized();
+      if (!roleAtLeast(role, need === 'read' ? 'viewer' : 'member')) throw errors.forbidden();
+      return this.assertLive(bin);
+    }
+
     const valid = verifyToken(token ?? '', bin?.managementTokenHash ?? DUMMY_HASH);
-    if (!token || !bin || !valid) throw errors.unauthorized();
+    if (!token || !bin || !bin.managementTokenHash || !valid) throw errors.unauthorized();
+    return this.assertLive(bin);
+  }
+
+  private assertLive(bin: BinRecord): BinRecord {
     if (bin.deletedAt) throw errors.binDeleted();
     if (bin.expiresAt <= this.clock()) throw errors.binExpired();
     return bin;

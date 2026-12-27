@@ -10,7 +10,10 @@ export class BinGoneError extends Error {
 export interface BinRecord {
   id: string;
   name: string | null;
-  managementTokenHash: string;
+  /** Null for a workspace bin, which is reached through a workspace role instead of a token. */
+  managementTokenHash: string | null;
+  workspaceId: string | null;
+  createdBy: string | null;
   createdAt: Date;
   expiresAt: Date;
   deletedAt: Date | null;
@@ -59,4 +62,11 @@ export interface BinStore {
   clearRequests(binId: string): Promise<number>;
   /** Removes bins that expired or were deleted at or before the cutoff. */
   deleteExpired(cutoff: Date): Promise<number>;
+  /** The workspace's bins that are not deleted, newest first. */
+  listWorkspaceBins(
+    workspaceId: string,
+    opts: { limit: number; offset: number },
+  ): Promise<BinRecord[]>;
+  /** Removes the workspace's bins and their requests for good. Returns the ids that went. */
+  deleteWorkspaceBins(workspaceId: string): Promise<string[]>;
 }

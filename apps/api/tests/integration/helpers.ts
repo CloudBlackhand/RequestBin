@@ -54,6 +54,7 @@ export async function createTestAppWithStore(
 
 export async function createBin(app: FastifyInstance, body: object = {}) {
   const res = await app.inject({ method: 'POST', url: '/api/v1/bins', payload: body });
-  const bin = res.json<CreateBinResponse>();
+  // Anonymous bins always come with a token; a workspace bin is made through `createWorkspaceBin`.
+  const bin = res.json<CreateBinResponse & { managementToken: string }>();
   return { res, bin, auth: { authorization: `Bearer ${bin.managementToken}` } };
 }

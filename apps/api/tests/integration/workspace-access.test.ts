@@ -27,6 +27,7 @@ const RULES: Record<string, Rule> = {
   'GET /api/v1/workspaces/:workspaceId': { min: 'viewer' },
   'PATCH /api/v1/workspaces/:workspaceId': { min: 'admin', body: { name: 'Renamed' } },
   'DELETE /api/v1/workspaces/:workspaceId': { min: 'owner' },
+  'GET /api/v1/workspaces/:workspaceId/bins': { min: 'viewer' },
   'GET /api/v1/workspaces/:workspaceId/members': { min: 'viewer' },
   'PATCH /api/v1/workspaces/:workspaceId/members/:userId': {
     min: 'admin',

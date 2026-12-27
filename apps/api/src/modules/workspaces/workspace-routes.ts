@@ -2,6 +2,8 @@ import { WORKSPACE_ROLES } from '@requestbin/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AuthService } from '../auth/auth-service';
+import type { BinService } from '../bins/bin-service';
+import type { BinStore } from '../storage/types';
 import { MAX_INVITE_TTL_SECONDS, type WorkspaceService } from './workspace-service';
 
 const name = z.string().trim().min(1).max(80);
@@ -17,6 +19,10 @@ const inviteSchema = z.object({
   ttlSeconds: z.number().int().min(60).max(MAX_INVITE_TTL_SECONDS).optional(),
 });
 const tokenSchema = z.object({ token });
+const listBinsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+  offset: z.coerce.number().int().min(0).default(0),
+});
 
 type WorkspaceParams = { Params: { workspaceId: string } };
 type MemberParams = { Params: { workspaceId: string; userId: string } };
@@ -25,10 +31,12 @@ type InviteParams = { Params: { workspaceId: string; inviteId: string } };
 export interface WorkspaceRoutesOptions {
   auth: AuthService;
   workspaces: WorkspaceService;
+  bins: BinService;
+  store: BinStore;
 }
 
 export async function workspaceRoutes(app: FastifyInstance, opts: WorkspaceRoutesOptions) {
-  const { auth, workspaces } = opts;
+  const { auth, workspaces, bins, store } = opts;
   const who = async (header: string | undefined) => (await auth.requireSession(header)).user;
 
   app.get('/api/v1/workspaces', async (req) => ({
@@ -54,6 +62,26 @@ export async function workspaceRoutes(app: FastifyInstance, opts: WorkspaceRoute
   app.delete<WorkspaceParams>('/api/v1/workspaces/:workspaceId', async (req, reply) => {
     await workspaces.remove(await who(req.headers.authorization), req.params.workspaceId);
     return reply.code(204).send();
+  });
+
+  app.get<WorkspaceParams>('/api/v1/workspaces/:workspaceId/bins', async (req) => {
+    const user = await who(req.headers.authorization);
+    await workspaces.requireRole(user.id, req.params.workspaceId, 'viewer');
+    const { limit, offset } = listBinsQuerySchema.parse(req.query);
+    const found = await store.listWorkspaceBins(req.params.workspaceId, { limit, offset });
+    const items = await Promise.all(
+      found.map(async (b) => ({
+        id: b.id,
+        name: b.name,
+        captureUrl: bins.captureUrl(b.id),
+        dashboardUrl: bins.dashboardUrl(b.id, null),
+        createdBy: b.createdBy,
+        createdAt: b.createdAt.toISOString(),
+        expiresAt: b.expiresAt.toISOString(),
+        requestCount: await store.countRequests(b.id),
+      })),
+    );
+    return { items };
   });
 
   app.get<WorkspaceParams>('/api/v1/workspaces/:workspaceId/members', async (req) => ({

@@ -8,7 +8,7 @@ info:
     There are two kinds of access:
 
     * **Capture** (`/b/{binId}`) is public. Anyone who knows the unguessable bin id can send requests to it. It exposes no read or management operations.
-    * **Management** (`/api/v1/...`) requires the bin's management token as `Authorization: Bearer <token>`. The token is returned once, when the bin is created, and stored only as a hash.
+    * **Management** (`/api/v1/...`) requires the bin's management token as `Authorization: Bearer <token>`. The token is returned once, when the bin is created, and stored only as a hash. A bin made inside a workspace has no token: with accounts on, a session of a workspace member opens it instead (a viewer may read, a member may change).
 
     Unknown bins and wrong tokens are indistinguishable on management routes (both `401`).
 
@@ -253,6 +253,40 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/WorkspaceNotFound' }
         '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces/{workspaceId}/bins:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      summary: List the workspace's bins
+      operationId: listWorkspaceBins
+      description: 'Needs the role viewer or higher. Deleted bins are left out.'
+      security: [{ session: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  required: [items],
+                  properties:
+                    {
+                      items: { type: array, items: { $ref: '#/components/schemas/WorkspaceBin' } },
+                    },
+                }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
   /api/v1/workspaces/{workspaceId}/members:
     parameters:
       - $ref: '#/components/parameters/WorkspaceId'
@@ -452,7 +486,7 @@ paths:
       tags: [Bins]
       summary: Get bin metadata
       operationId: getBin
-      security: [{ managementToken: [] }]
+      security: [{ managementToken: [] }, { session: [] }]
       responses:
         '200':
           description: Bin metadata.
@@ -467,7 +501,7 @@ paths:
       tags: [Bins]
       summary: Delete a bin and everything captured in it
       operationId: deleteBin
-      security: [{ managementToken: [] }]
+      security: [{ managementToken: [] }, { session: [] }]
       responses:
         '204': { description: The bin was deleted. }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -486,7 +520,7 @@ paths:
         Every custom response is sent with `Content-Security-Policy: sandbox` and `X-Content-Type-Options: nosniff`, so HTML served by a bin cannot run scripts. Without a `content-type` header the response is `text/plain`.
 
         Not allowed as response headers: `set-cookie`, `location`, `content-security-policy`, `strict-transport-security`, `x-content-type-options`, any `access-control-*`, and connection-level headers such as `content-length`, `transfer-encoding` and `connection`.
-      security: [{ managementToken: [] }]
+      security: [{ managementToken: [] }, { session: [] }]
       requestBody:
         required: true
         content:
@@ -508,7 +542,7 @@ paths:
       tags: [Bins]
       summary: Restore the default capture response
       operationId: resetBinResponse
-      security: [{ managementToken: [] }]
+      security: [{ managementToken: [] }, { session: [] }]
       responses:
         '204': { description: The bin answers with the default response again. }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -521,7 +555,7 @@ paths:
       tags: [Requests]
       summary: List captured requests, newest first
       operationId: listRequests
-      security: [{ managementToken: [] }]
+      security: [{ managementToken: [] }, { session: [] }]
       parameters:
         - name: limit
           in: query
@@ -545,7 +579,7 @@ paths:
       tags: [Requests]
       summary: Clear the request history (the bin keeps working)
       operationId: clearRequests
-      security: [{ managementToken: [] }]
+      security: [{ managementToken: [] }, { session: [] }]
       responses:
         '204': { description: History cleared. }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -563,7 +597,7 @@ paths:
         names and values, and text bodies (multipart text parts included). The text is matched
         literally. Values of credential headers (`authorization`, `cookie`, API keys, ...) are not
         searched, and binary bodies are skipped.
-      security: [{ managementToken: [] }]
+      security: [{ managementToken: [] }, { session: [] }]
       parameters:
         - name: q
           in: query
@@ -598,7 +632,7 @@ paths:
       tags: [Requests]
       summary: Get one captured request
       operationId: getRequest
-      security: [{ managementToken: [] }]
+      security: [{ managementToken: [] }, { session: [] }]
       parameters:
         - name: redact
           in: query
@@ -628,7 +662,7 @@ paths:
       tags: [Realtime]
       summary: Subscribe to bin events (Server-Sent Events)
       operationId: streamEvents
-      security: [{ managementToken: [] }]
+      security: [{ managementToken: [] }, { session: [] }]
       description: |
         A long-lived `text/event-stream`. Browsers cannot send an `Authorization` header with `EventSource`,
         so use `fetch` and read the stream.
@@ -817,6 +851,18 @@ components:
         name: { type: string }
         createdAt: { type: string, format: date-time }
         role: { $ref: '#/components/schemas/WorkspaceRole' }
+    WorkspaceBin:
+      type: object
+      required: [id, name, captureUrl, dashboardUrl, createdBy, createdAt, expiresAt, requestCount]
+      properties:
+        id: { type: string }
+        name: { type: string, nullable: true }
+        captureUrl: { type: string, format: uri }
+        dashboardUrl: { type: string, format: uri }
+        createdBy: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        requestCount: { type: integer }
     WorkspaceRole:
       type: string
       enum: [viewer, member, admin, owner]
@@ -972,9 +1018,13 @@ components:
           type: integer
           minimum: 60
           description: Lifetime of the bin. Limited by the server's `MAX_BIN_TTL_SECONDS` (default 7 days).
+        workspaceId:
+          type: string
+          description: 'Creates the bin in this workspace. Needs a session of a member (or higher). The bin then has no management token: access comes from the workspace role. With `AUTH_MODE=required` it can be left out when the user has exactly one workspace.'
     CreateBinResponse:
       type: object
-      required: [id, name, captureUrl, dashboardUrl, managementToken, createdAt, expiresAt]
+      required:
+        [id, name, captureUrl, dashboardUrl, managementToken, workspaceId, createdAt, expiresAt]
       properties:
         id: { type: string }
         name: { type: string, nullable: true }
@@ -982,17 +1032,22 @@ components:
         dashboardUrl:
           type: string
           format: uri
-          description: Dashboard link. The management token is in the URL fragment, so treat the link like a password.
-        managementToken: { type: string }
+          description: Dashboard link. For an anonymous bin the management token is in the URL fragment, so treat the link like a password. A workspace bin has no token in its link.
+        managementToken:
+          type: string
+          nullable: true
+          description: Null for a workspace bin.
+        workspaceId: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
     BinMetadata:
       type: object
-      required: [id, name, captureUrl, createdAt, expiresAt, requestCount, response]
+      required: [id, name, captureUrl, workspaceId, createdAt, expiresAt, requestCount, response]
       properties:
         id: { type: string }
         name: { type: string, nullable: true }
         captureUrl: { type: string, format: uri }
+        workspaceId: { type: string, nullable: true }
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         requestCount: { type: integer }

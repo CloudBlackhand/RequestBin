@@ -55,7 +55,7 @@ describe('structured logs', () => {
       'QUERY-SECRET',
       'WRONG-TOKEN',
       'SECRET-NAME',
-      bin.managementToken,
+      bin.managementToken as string,
       bin.id,
     ]) {
       expect(output, secret).not.toContain(secret);

@@ -124,6 +124,19 @@ An invitation (`POST /api/v1/workspaces/{id}/invites`) returns a `link` and a `t
 
 Workspace routes: `GET/POST /api/v1/workspaces`, `GET/PATCH/DELETE /api/v1/workspaces/{id}`, `/members` and `/members/{userId}`, `/invites` and `/invites/{inviteId}`, plus `POST /api/v1/invites/preview` and `/accept`. The OpenAPI document lists the role each one needs, and a test fails when a route is added without one.
 
+### Bins in a workspace
+
+`POST /api/v1/bins` with `{ "workspaceId": "wsp_..." }` and a session creates the bin inside that workspace (member or higher). **A workspace bin has no management token** (`managementToken` is `null`): access comes from the role, so removing a person removes their access at once, and what they did can be traced. A session opens a workspace bin only; it never opens an anonymous one, and a management token never opens a workspace bin.
+
+| Route family                                | viewer | member and up |
+| ------------------------------------------- | ------ | ------------- |
+| read the bin, requests, search, live stream | yes    | yes           |
+| response, clear, delete                     | `403`  | yes           |
+
+Anyone who is not in the workspace gets the same `401` as for a bin that does not exist. The capture URL stays public. `GET /api/v1/workspaces/{id}/bins` lists a workspace's bins; deleting the workspace removes them and ends their live streams.
+
+With `AUTH_MODE=required`, creating a bin needs a session. The workspace can be left out when the user belongs to exactly one.
+
 API keys follow in the next release.
 
 ## Rate limits
