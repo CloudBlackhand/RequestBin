@@ -31,6 +31,7 @@ requestbin replay latest --to http://localhost:3000/webhooks --method PUT -H "X-
 | `requests [bin]`                 | Lists the latest requests (`--limit 1-100`)                   |
 | `inspect <id\|latest>`           | Prints one request: query, headers, body (multipart by part)  |
 | `replay <id\|latest> --to <url>` | Sends a captured request again and prints the response        |
+| `export [bin]`                   | Saves requests as JSON or HAR                                 |
 
 Every command that talks to a bin accepts `--bin <id>`, `--token <token>` and `--api <url>`. By default it uses the bin you created last, the saved token, and `REQUESTBIN_API_URL` or `http://localhost:3001`. `REQUESTBIN_TOKEN` also works. Add `--json` for machine-readable output (`listen --json` prints one JSON object per line).
 
@@ -54,6 +55,14 @@ Every command that talks to a bin accepts `--bin <id>`, `--token <token>` and `-
 - Without overrides it sends the original method, headers and body (binary bodies byte for byte).
 - `-H` replaces a header, `--data` replaces the body, `--method` changes the method. GET and HEAD never carry a body.
 - Prints the target, then the result in its own section: status and duration, the response headers, and the response body. JSON bodies are pretty-printed, binary bodies are labelled instead of printed, and a body cut off at the 64 KB cap says so. The exit code is 0 for any HTTP response and 1 when the target cannot be reached or times out. Add `--fail` to also exit 1 on status 400 and above.
+
+### export
+
+`requestbin export [bin] [--format json|har] [--request <id|latest>] [--reveal] [-o file]`
+
+- Exports the whole bin, oldest request first, or one request with `--request`. Output goes to stdout, or to a file with `-o`.
+- `json` is a self-describing document (`format`, `version`, `exportedAt`, the requests as `inspect --json` shows them). `har` is HAR 1.2, which browser devtools, Postman and Insomnia import. A captured request has no response of its own, so each HAR entry has status 0 and no content. Binary bodies are kept as base64, marked in `postData.comment`.
+- Credential headers are redacted unless you pass `--reveal`. A file written with `--reveal` is created owner-only.
 
 ## Safety rules
 

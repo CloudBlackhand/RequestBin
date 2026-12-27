@@ -228,6 +228,37 @@ describe('RequestDetail', () => {
     expect(command).toContain(`--data-raw '{"a":1}'`);
   });
 
+  it('downloads the request as JSON or HAR exactly as loaded', async () => {
+    const saved: Blob[] = [];
+    const names: string[] = [];
+    URL.createObjectURL = vi.fn((b: Blob) => (saved.push(b), 'blob:x'));
+    URL.revokeObjectURL = vi.fn();
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      names.push(this.download);
+    });
+    render(
+      <RequestDetail
+        captureUrl={CAPTURE_URL}
+        state={{ status: 'ready', detail: detail() }}
+        reveal={false}
+        onToggleReveal={() => undefined}
+        onRetry={() => undefined}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /JSON/ }));
+    fireEvent.click(screen.getByRole('button', { name: /HAR/ }));
+    expect(names).toEqual([`${detail().id}.json`, `${detail().id}.har`]);
+    const json = JSON.parse(await saved[0]!.text());
+    expect(json).toMatchObject({ format: 'requestbin-export', redacted: true });
+    expect(json.requests[0].headers.authorization).toEqual(['[REDACTED]']);
+    const har = JSON.parse(await saved[1]!.text());
+    expect(har.log.entries[0].request.method).toBe('POST');
+    expect(JSON.stringify(har)).not.toContain('Bearer');
+    click.mockRestore();
+  });
+
   it('masks sensitive headers and never renders their values', () => {
     const { container } = render(
       <RequestDetail

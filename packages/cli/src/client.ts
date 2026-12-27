@@ -74,10 +74,10 @@ export class ApiClient {
     return this.call<BinMetadata>(`/api/v1/bins/${binId}`, { token });
   }
 
-  listRequests(binId: string, token: string, limit = 50) {
-    return this.call<RequestListResponse>(`/api/v1/bins/${binId}/requests?limit=${limit}`, {
-      token,
-    });
+  listRequests(binId: string, token: string, limit = 50, cursor?: string) {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (cursor) q.set('cursor', cursor);
+    return this.call<RequestListResponse>(`/api/v1/bins/${binId}/requests?${q}`, { token });
   }
 
   getRequest(binId: string, requestId: string, token: string, redact: boolean) {
