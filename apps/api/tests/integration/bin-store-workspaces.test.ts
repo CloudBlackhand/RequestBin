@@ -107,7 +107,9 @@ describe.each(availableStoreKinds())('BinStore contract: workspace bins (%s)', (
 
   it('purges only the workspace bins created before the cutoff, however alive', async () => {
     await store.createBin(bin('bin_old_live', { workspaceId: 'wsp_1', createdAt: at(1) }));
-    await store.createBin(bin('bin_old_gone', { workspaceId: 'wsp_1', createdAt: at(2), deletedAt: at(3) }));
+    await store.createBin(
+      bin('bin_old_gone', { workspaceId: 'wsp_1', createdAt: at(2), deletedAt: at(3) }),
+    );
     await store.createBin(bin('bin_young', { workspaceId: 'wsp_1', createdAt: at(100) }));
     await store.createBin(bin('bin_other', { workspaceId: 'wsp_2', createdAt: at(1) }));
     await store.createBin(bin('bin_anon', { createdAt: at(1) }));

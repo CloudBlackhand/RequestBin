@@ -125,9 +125,9 @@ describe('the audit log', () => {
     expect(bin.json().managementToken ?? null).toBeNull();
     const binId = bin.json().id as string;
     tick();
-    expect(
-      (await call('DELETE', `/api/v1/bins/${binId}/requests`, member.token)).statusCode,
-    ).toBe(204);
+    expect((await call('DELETE', `/api/v1/bins/${binId}/requests`, member.token)).statusCode).toBe(
+      204,
+    );
     tick();
     await call('DELETE', `/api/v1/bins/${binId}`, keyToken);
     tick();
@@ -138,7 +138,9 @@ describe('the audit log', () => {
     tick();
     await call('DELETE', `/api/v1/workspaces/${f.workspaceId}/keys/${keyId}`, f.token);
     tick();
-    await call('PATCH', `/api/v1/workspaces/${f.workspaceId}`, f.token, { retentionSeconds: 86400 });
+    await call('PATCH', `/api/v1/workspaces/${f.workspaceId}`, f.token, {
+      retentionSeconds: 86400,
+    });
     tick();
     await call('DELETE', `/api/v1/workspaces/${f.workspaceId}/members/${member.id}`, f.token);
 
@@ -146,7 +148,7 @@ describe('the audit log', () => {
     const byAction = (action: string) => items.filter((i) => i.action === action);
 
     // Newest first: the removal is the most recent write.
-    expect(items[0].action).toBe('member-removed');
+    expect(items[0]?.action).toBe('member-removed');
 
     expect(byAction('invite-created')).toHaveLength(1);
     expect(byAction('invite-accepted')[0]).toMatchObject({

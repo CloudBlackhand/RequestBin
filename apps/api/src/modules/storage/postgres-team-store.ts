@@ -1,6 +1,14 @@
 import type { WorkspaceRole } from '@requestbin/shared';
 import { and, asc, count, desc, eq, gt, isNull, lt, lte, sql } from 'drizzle-orm';
-import { apiKeys, auditEntries, invites, memberships, sessions, users, workspaces } from '../../db/schema';
+import {
+  apiKeys,
+  auditEntries,
+  invites,
+  memberships,
+  sessions,
+  users,
+  workspaces,
+} from '../../db/schema';
 import type { Database } from './postgres-store';
 import {
   EmailTakenError,

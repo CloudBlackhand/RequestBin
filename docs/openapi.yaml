@@ -279,9 +279,7 @@ paths:
                   type: object,
                   required: [items],
                   properties:
-                    {
-                      items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } },
-                    },
+                    { items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } } },
                 }
         '401': { $ref: '#/components/responses/SignInRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -960,7 +958,18 @@ components:
     AuditEntry:
       type: object
       required:
-        [id, actorType, actorId, actorLabel, action, targetType, targetId, targetLabel, details, createdAt]
+        [
+          id,
+          actorType,
+          actorId,
+          actorLabel,
+          action,
+          targetType,
+          targetId,
+          targetLabel,
+          details,
+          createdAt,
+        ]
       properties:
         id: { type: string }
         actorType: { type: string, enum: [user, key] }

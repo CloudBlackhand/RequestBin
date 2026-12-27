@@ -27,7 +27,10 @@ export async function runWorkspaceRetention(
       }
     }
   } catch (err) {
-    log?.error({ err: err instanceof Error ? err.message : 'unknown' }, 'workspace retention failed');
+    log?.error(
+      { err: err instanceof Error ? err.message : 'unknown' },
+      'workspace retention failed',
+    );
   }
 }
 

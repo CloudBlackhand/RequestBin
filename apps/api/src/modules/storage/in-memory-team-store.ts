@@ -257,7 +257,9 @@ export class InMemoryTeamStore implements TeamStore {
 
   async listRetentionPolicies() {
     return [...this.workspaces.values()]
-      .filter((w): w is WorkspaceRecord & { retentionSeconds: number } => w.retentionSeconds !== null)
+      .filter(
+        (w): w is WorkspaceRecord & { retentionSeconds: number } => w.retentionSeconds !== null,
+      )
       .map((w) => ({ workspaceId: w.id, retentionSeconds: w.retentionSeconds }));
   }
 

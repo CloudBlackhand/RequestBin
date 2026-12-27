@@ -47,7 +47,13 @@ async function main() {
   const stopWorkspaceRetention =
     config.AUTH_MODE === 'off'
       ? () => undefined
-      : startWorkspaceRetention(store, teamStore, config.CLEANUP_INTERVAL_SECONDS, () => new Date(), app.log);
+      : startWorkspaceRetention(
+          store,
+          teamStore,
+          config.CLEANUP_INTERVAL_SECONDS,
+          () => new Date(),
+          app.log,
+        );
   let shuttingDown = false;
   const shutdown = async () => {
     if (shuttingDown) return;

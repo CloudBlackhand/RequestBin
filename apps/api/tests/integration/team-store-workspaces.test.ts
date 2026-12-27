@@ -353,7 +353,8 @@ describe.each(availableStoreKinds())('TeamStore contract: workspaces (%s)', (kin
 
     it('pages without repeating or skipping', async () => {
       const batch = [];
-      for (let i = 0; i < 5; i++) batch.push(auditEntry(`aud_${i}`, 'wsp_1', { createdAt: later(i) }));
+      for (let i = 0; i < 5; i++)
+        batch.push(auditEntry(`aud_${i}`, 'wsp_1', { createdAt: later(i) }));
       await store.createAuditEntries(batch);
       const first = await store.listAuditEntries('wsp_1', { limit: 2, offset: 0 });
       const rest = await store.listAuditEntries('wsp_1', { limit: 10, offset: 2 });
@@ -368,8 +369,12 @@ describe.each(availableStoreKinds())('TeamStore contract: workspaces (%s)', (kin
         auditEntry('aud_other', 'wsp_2', { createdAt: later(1) }),
       ]);
       expect(await store.deleteAuditEntriesBefore('wsp_1', later(50))).toBe(1);
-      expect((await store.listAuditEntries('wsp_1', { limit: 50, offset: 0 })).map((e) => e.id)).toEqual(['aud_new']);
-      expect((await store.listAuditEntries('wsp_2', { limit: 50, offset: 0 })).map((e) => e.id)).toEqual(['aud_other']);
+      expect(
+        (await store.listAuditEntries('wsp_1', { limit: 50, offset: 0 })).map((e) => e.id),
+      ).toEqual(['aud_new']);
+      expect(
+        (await store.listAuditEntries('wsp_2', { limit: 50, offset: 0 })).map((e) => e.id),
+      ).toEqual(['aud_other']);
     });
 
     it('goes with the workspace when it is deleted', async () => {
