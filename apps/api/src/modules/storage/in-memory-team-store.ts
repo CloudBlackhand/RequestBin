@@ -1,8 +1,27 @@
-import { EmailTakenError, type SessionRecord, type TeamStore, type UserRecord } from './team-types';
+import type { WorkspaceRole } from '@requestbin/shared';
+import {
+  EmailTakenError,
+  type InviteAcceptance,
+  type InviteRecord,
+  type MemberChange,
+  type MemberRecord,
+  type SessionRecord,
+  type TeamStore,
+  type UserRecord,
+  type WorkspaceRecord,
+} from './team-types';
+
+interface Membership {
+  role: WorkspaceRole;
+  createdAt: Date;
+}
 
 export class InMemoryTeamStore implements TeamStore {
   private users = new Map<string, UserRecord>();
   private sessions = new Map<string, SessionRecord>();
+  private workspaces = new Map<string, WorkspaceRecord>();
+  private members = new Map<string, Map<string, Membership>>();
+  private invites = new Map<string, InviteRecord>();
 
   private byEmail(email: string) {
     const key = email.toLowerCase();
@@ -14,9 +33,10 @@ export class InMemoryTeamStore implements TeamStore {
     this.users.set(user.id, { ...user });
   }
 
-  async createFirstUser(user: UserRecord) {
+  async createFirstUser(user: UserRecord, workspace: WorkspaceRecord) {
     if (this.users.size > 0) return false;
     this.users.set(user.id, { ...user });
+    await this.createWorkspace(workspace, user.id);
     return true;
   }
 
@@ -42,6 +62,9 @@ export class InMemoryTeamStore implements TeamStore {
   async deleteUser(userId: string) {
     this.users.delete(userId);
     await this.deleteUserSessions(userId);
+    for (const group of this.members.values()) group.delete(userId);
+    for (const [id, invite] of this.invites)
+      if (invite.createdBy === userId) this.invites.delete(id);
   }
 
   async createSession(session: SessionRecord) {
@@ -75,5 +98,145 @@ export class InMemoryTeamStore implements TeamStore {
       }
     }
     return removed;
+  }
+
+  async getWorkspace(id: string) {
+    const ws = this.workspaces.get(id);
+    return ws ? { ...ws } : null;
+  }
+
+  async listWorkspacesForUser(userId: string) {
+    const out: { workspace: WorkspaceRecord; role: WorkspaceRole }[] = [];
+    for (const [workspaceId, group] of this.members) {
+      const membership = group.get(userId);
+      const workspace = this.workspaces.get(workspaceId);
+      if (membership && workspace) out.push({ workspace: { ...workspace }, role: membership.role });
+    }
+    return out;
+  }
+
+  async createWorkspace(workspace: WorkspaceRecord, ownerId: string) {
+    this.workspaces.set(workspace.id, { ...workspace });
+    this.members.set(
+      workspace.id,
+      new Map([[ownerId, { role: 'owner', createdAt: workspace.createdAt }]]),
+    );
+  }
+
+  async renameWorkspace(id: string, name: string) {
+    const ws = this.workspaces.get(id);
+    if (ws) ws.name = name;
+  }
+
+  async deleteWorkspace(id: string) {
+    this.workspaces.delete(id);
+    this.members.delete(id);
+    for (const [inviteId, invite] of this.invites) {
+      if (invite.workspaceId === id) this.invites.delete(inviteId);
+    }
+  }
+
+  async getRole(workspaceId: string, userId: string) {
+    return this.members.get(workspaceId)?.get(userId)?.role ?? null;
+  }
+
+  async listMembers(workspaceId: string): Promise<MemberRecord[]> {
+    const group = this.members.get(workspaceId);
+    if (!group) return [];
+    const out: MemberRecord[] = [];
+    for (const [userId, m] of group) {
+      const user = this.users.get(userId);
+      if (user) {
+        out.push({
+          userId,
+          email: user.email,
+          name: user.name,
+          role: m.role,
+          joinedAt: m.createdAt,
+        });
+      }
+    }
+    return out.sort(
+      (a, b) => a.joinedAt.getTime() - b.joinedAt.getTime() || a.userId.localeCompare(b.userId),
+    );
+  }
+
+  private owners(group: Map<string, Membership>) {
+    return [...group.values()].filter((m) => m.role === 'owner').length;
+  }
+
+  async setMemberRole(
+    workspaceId: string,
+    userId: string,
+    role: WorkspaceRole,
+  ): Promise<MemberChange> {
+    const group = this.members.get(workspaceId);
+    const membership = group?.get(userId);
+    if (!group || !membership) return 'not-member';
+    if (membership.role === 'owner' && role !== 'owner' && this.owners(group) <= 1) {
+      return 'last-owner';
+    }
+    membership.role = role;
+    return 'ok';
+  }
+
+  async removeMember(workspaceId: string, userId: string): Promise<MemberChange> {
+    const group = this.members.get(workspaceId);
+    const membership = group?.get(userId);
+    if (!group || !membership) return 'not-member';
+    if (membership.role === 'owner' && this.owners(group) <= 1) return 'last-owner';
+    group.delete(userId);
+    return 'ok';
+  }
+
+  async createInvite(invite: InviteRecord) {
+    this.invites.set(invite.id, { ...invite });
+  }
+
+  async getInviteByTokenHash(tokenHash: string) {
+    const found = [...this.invites.values()].find((i) => i.tokenHash === tokenHash);
+    return found ? { ...found } : null;
+  }
+
+  async listPendingInvites(workspaceId: string, now: Date) {
+    return [...this.invites.values()]
+      .filter(
+        (i) => i.workspaceId === workspaceId && !i.usedAt && !i.revokedAt && i.expiresAt > now,
+      )
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((i) => ({ ...i }));
+  }
+
+  async revokeInvite(workspaceId: string, inviteId: string, now: Date) {
+    const invite = this.invites.get(inviteId);
+    if (!invite || invite.workspaceId !== workspaceId || invite.revokedAt || invite.usedAt) {
+      return false;
+    }
+    invite.revokedAt = now;
+    return true;
+  }
+
+  async acceptInvite(
+    inviteId: string,
+    now: Date,
+    who: { newUser: UserRecord } | { userId: string },
+  ): Promise<InviteAcceptance> {
+    const invite = this.invites.get(inviteId);
+    if (!invite || invite.usedAt || invite.revokedAt || invite.expiresAt <= now)
+      return 'unavailable';
+    const group = this.members.get(invite.workspaceId);
+    if (!group) return 'unavailable';
+
+    if ('newUser' in who) {
+      if (this.byEmail(who.newUser.email)) throw new EmailTakenError();
+      this.users.set(who.newUser.id, { ...who.newUser });
+    } else if (group.has(who.userId)) {
+      return 'already-member';
+    }
+    const userId = 'newUser' in who ? who.newUser.id : who.userId;
+    group.set(userId, { role: invite.role, createdAt: now });
+    invite.usedAt = now;
+    invite.usedBy = userId;
+    return 'ok';
   }
 }

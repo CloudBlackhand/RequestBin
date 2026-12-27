@@ -75,19 +75,22 @@ curl -s -X DELETE "localhost:3001/api/v1/bins/$BIN_ID/response" -H "authorizatio
 }
 ```
 
-| Status | Code                             | Meaning                                                                |
-| ------ | -------------------------------- | ---------------------------------------------------------------------- |
-| 400    | `INVALID_REQUEST`                | Bad input to a management route                                        |
-| 401    | `UNAUTHORIZED`                   | Missing/invalid token, or unknown bin (indistinguishable on purpose)   |
-| 401    | `INVALID_CREDENTIALS`            | Wrong e-mail or password (accounts only)                               |
-| 403    | `REGISTRATION_CLOSED`            | The first account already exists (accounts only)                       |
-| 404    | `BIN_NOT_FOUND`                  | Capture to an unknown or deleted bin                                   |
-| 404    | `REQUEST_NOT_FOUND`, `NOT_FOUND` | No such request / route                                                |
-| 410    | `BIN_EXPIRED`, `BIN_DELETED`     | The bin expired, or was deleted (management routes with a valid token) |
-| 413    | `PAYLOAD_TOO_LARGE`              | Body above `MAX_REQUEST_BODY_BYTES`; nothing is stored                 |
-| 429    | `RATE_LIMITED`                   | Rate limit hit; see the `Retry-After` header                           |
-| 431    | `HEADERS_TOO_LARGE`              | Too many or too large headers                                          |
-| 500    | `INTERNAL_ERROR`                 | Unexpected failure                                                     |
+| Status | Code                                                        | Meaning                                                                |
+| ------ | ----------------------------------------------------------- | ---------------------------------------------------------------------- |
+| 400    | `INVALID_REQUEST`                                           | Bad input to a management route                                        |
+| 401    | `UNAUTHORIZED`                                              | Missing/invalid token, or unknown bin (indistinguishable on purpose)   |
+| 401    | `INVALID_CREDENTIALS`                                       | Wrong e-mail or password (accounts only)                               |
+| 403    | `FORBIDDEN`                                                 | Your role in the workspace does not allow this                         |
+| 404    | `WORKSPACE_NOT_FOUND`, `MEMBER_NOT_FOUND`, `INVITE_INVALID` | No such workspace (or not a member), member or usable invitation       |
+| 409    | `LAST_OWNER`, `ALREADY_MEMBER`, `EMAIL_TAKEN`               | A workspace needs an owner / you already belong / e-mail in use        |
+| 403    | `REGISTRATION_CLOSED`                                       | The first account already exists (accounts only)                       |
+| 404    | `BIN_NOT_FOUND`                                             | Capture to an unknown or deleted bin                                   |
+| 404    | `REQUEST_NOT_FOUND`, `NOT_FOUND`                            | No such request / route                                                |
+| 410    | `BIN_EXPIRED`, `BIN_DELETED`                                | The bin expired, or was deleted (management routes with a valid token) |
+| 413    | `PAYLOAD_TOO_LARGE`                                         | Body above `MAX_REQUEST_BODY_BYTES`; nothing is stored                 |
+| 429    | `RATE_LIMITED`                                              | Rate limit hit; see the `Retry-After` header                           |
+| 431    | `HEADERS_TOO_LARGE`                                         | Too many or too large headers                                          |
+| 500    | `INTERNAL_ERROR`                                            | Unexpected failure                                                     |
 
 ## Accounts
 
@@ -104,7 +107,24 @@ Off by default. Set `AUTH_MODE=optional` (or `required`) and the install gains a
 
 Send the token as `Authorization: Bearer rbs_...`. Sessions last `SESSION_TTL_SECONDS` (7 days). Passwords are 10 to 128 characters and stored as scrypt hashes with their parameters (`PASSWORD_SCRYPT_LOG_N`, default 15); a hash made with a lower cost is upgraded on the next sign-in. A wrong password and an unknown e-mail give the same `401 INVALID_CREDENTIALS` and take the same work. Sign-in attempts are limited per address (`RATE_LIMIT_AUTH_MAX`) and per account (`RATE_LIMIT_LOGIN_ACCOUNT_MAX`) in each rate-limit window.
 
-Workspaces, roles and API keys build on this and arrive in the next releases.
+### Workspaces, roles and invitations
+
+A workspace is the unit of isolation: the people in it, and (next) the bins. The first account gets a workspace of its own; anyone signed in can create more. Everyone else joins through an invitation.
+
+| Role     | May                                                                         |
+| -------- | --------------------------------------------------------------------------- |
+| `viewer` | read the workspace and its member list                                      |
+| `member` | everything a viewer can, plus work with bins (next release)                 |
+| `admin`  | rename the workspace, invite, change roles and remove members up to `admin` |
+| `owner`  | everything, including owners and deleting the workspace                     |
+
+A workspace always has an owner: the last one cannot be demoted, removed or leave (`409 LAST_OWNER`), even when two owners try at once. A stranger and a missing workspace get the same `404 WORKSPACE_NOT_FOUND`; a member below the needed role gets `403 FORBIDDEN`.
+
+An invitation (`POST /api/v1/workspaces/{id}/invites`) returns a `link` and a `token` once; send the link by any channel, no mail server is involved. It works once, expires (7 days by default, 30 at most), can be revoked, and can be locked to an e-mail address. A new person sends the token as `inviteToken` to `POST /api/v1/auth/register`, which creates the account and signs them in; someone who already has an account sends it to `POST /api/v1/invites/accept`. Unknown, used, revoked and expired tokens all answer `404 INVITE_INVALID`.
+
+Workspace routes: `GET/POST /api/v1/workspaces`, `GET/PATCH/DELETE /api/v1/workspaces/{id}`, `/members` and `/members/{userId}`, `/invites` and `/invites/{inviteId}`, plus `POST /api/v1/invites/preview` and `/accept`. The OpenAPI document lists the role each one needs, and a test fails when a route is added without one.
+
+API keys follow in the next release.
 
 ## Rate limits
 

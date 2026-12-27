@@ -1,3 +1,5 @@
+import type { WorkspaceRole } from '@requestbin/shared';
+
 export class EmailTakenError extends Error {
   constructor() {
     super('An account with this e-mail already exists.');
@@ -25,11 +27,14 @@ export interface SessionRecord {
 }
 
 /** Accounts and everything that hangs off them. Grows with each part of the teams work. */
-export interface TeamStore {
+export interface TeamStore extends WorkspaceStore {
   /** Rejects with EmailTakenError when the e-mail is in use, in any letter case. */
   createUser(user: UserRecord): Promise<void>;
-  /** Creates the user only when there are no users yet, atomically. Returns whether it did. */
-  createFirstUser(user: UserRecord): Promise<boolean>;
+  /**
+   * Creates the user, their workspace and the owner membership, only when there are no users yet,
+   * atomically. Returns whether it did.
+   */
+  createFirstUser(user: UserRecord, workspace: WorkspaceRecord): Promise<boolean>;
   getUserById(id: string): Promise<UserRecord | null>;
   getUserByEmail(email: string): Promise<UserRecord | null>;
   countUsers(): Promise<number>;
@@ -44,4 +49,70 @@ export interface TeamStore {
   deleteUserSessions(userId: string): Promise<void>;
   /** Removes sessions that expired at or before the cutoff and returns how many went. */
   deleteExpiredSessions(cutoff: Date): Promise<number>;
+}
+
+export interface WorkspaceRecord {
+  id: string;
+  name: string;
+  createdAt: Date;
+}
+
+export interface MemberRecord {
+  userId: string;
+  email: string;
+  name: string;
+  role: WorkspaceRole;
+  joinedAt: Date;
+}
+
+export interface InviteRecord {
+  id: string;
+  workspaceId: string;
+  /** SHA-256 of the invite token. The token is shown once, to the person who creates the invite. */
+  tokenHash: string;
+  role: WorkspaceRole;
+  /** When set, only an account with this e-mail may use the invite. */
+  email: string | null;
+  createdBy: string;
+  createdAt: Date;
+  expiresAt: Date;
+  usedAt: Date | null;
+  usedBy: string | null;
+  revokedAt: Date | null;
+}
+
+export type MemberChange = 'ok' | 'not-member' | 'last-owner';
+export type InviteAcceptance = 'ok' | 'unavailable' | 'already-member';
+
+/** Workspaces, who belongs to them, and the invitations that add people. */
+export interface WorkspaceStore {
+  getWorkspace(id: string): Promise<WorkspaceRecord | null>;
+  listWorkspacesForUser(
+    userId: string,
+  ): Promise<{ workspace: WorkspaceRecord; role: WorkspaceRole }[]>;
+  /** Creates the workspace with `ownerId` as its owner, in one step. */
+  createWorkspace(workspace: WorkspaceRecord, ownerId: string): Promise<void>;
+  renameWorkspace(id: string, name: string): Promise<void>;
+  deleteWorkspace(id: string): Promise<void>;
+
+  getRole(workspaceId: string, userId: string): Promise<WorkspaceRole | null>;
+  listMembers(workspaceId: string): Promise<MemberRecord[]>;
+  /** Never leaves a workspace without an owner, even when two changes race. */
+  setMemberRole(workspaceId: string, userId: string, role: WorkspaceRole): Promise<MemberChange>;
+  removeMember(workspaceId: string, userId: string): Promise<MemberChange>;
+
+  createInvite(invite: InviteRecord): Promise<void>;
+  getInviteByTokenHash(tokenHash: string): Promise<InviteRecord | null>;
+  /** Invites that are neither used, revoked nor expired at `now`, newest first. */
+  listPendingInvites(workspaceId: string, now: Date): Promise<InviteRecord[]>;
+  revokeInvite(workspaceId: string, inviteId: string, now: Date): Promise<boolean>;
+  /**
+   * Uses an invite once and adds the person to the workspace, together. With `newUser` it also
+   * creates the account, and rejects with EmailTakenError when the e-mail is in use.
+   */
+  acceptInvite(
+    inviteId: string,
+    now: Date,
+    who: { newUser: UserRecord } | { userId: string },
+  ): Promise<InviteAcceptance>;
 }

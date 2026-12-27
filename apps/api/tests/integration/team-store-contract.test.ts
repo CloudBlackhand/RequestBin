@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   EmailTakenError,
+  type WorkspaceRecord,
   type SessionRecord,
   type TeamStore,
   type UserRecord,
@@ -18,6 +19,8 @@ const user = (id: string, email: string, over: Partial<UserRecord> = {}): UserRe
   createdAt: T0,
   ...over,
 });
+
+const ws = (id: string): WorkspaceRecord => ({ id, name: `Workspace ${id}`, createdAt: T0 });
 
 const session = (id: string, userId: string, over: Partial<SessionRecord> = {}): SessionRecord => ({
   id,
@@ -83,8 +86,12 @@ describe.each(availableStoreKinds())('TeamStore contract: users and sessions (%s
     });
 
     it('creates the first user only on an empty install', async () => {
-      expect(await store.createFirstUser(user('usr_1', 'first@example.com'))).toBe(true);
-      expect(await store.createFirstUser(user('usr_2', 'second@example.com'))).toBe(false);
+      expect(await store.createFirstUser(user('usr_1', 'first@example.com'), ws('wsp_1'))).toBe(
+        true,
+      );
+      expect(await store.createFirstUser(user('usr_2', 'second@example.com'), ws('wsp_2'))).toBe(
+        false,
+      );
       expect(await store.countUsers()).toBe(1);
       expect(await store.getUserByEmail('second@example.com')).toBeNull();
     });
@@ -92,7 +99,7 @@ describe.each(availableStoreKinds())('TeamStore contract: users and sessions (%s
     it('lets exactly one of several concurrent first sign-ups become the first user', async () => {
       const results = await Promise.all(
         Array.from({ length: 8 }, (_, i) =>
-          store.createFirstUser(user(`usr_${i}`, `first${i}@example.com`)),
+          store.createFirstUser(user(`usr_${i}`, `first${i}@example.com`), ws(`wsp_${i}`)),
         ),
       );
       expect(results.filter(Boolean)).toHaveLength(1);
