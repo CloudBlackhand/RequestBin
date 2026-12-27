@@ -26,7 +26,7 @@ export async function sseRoutes(app: FastifyInstance, opts: SseRoutesOptions) {
   app.addHook('onClose', async () => bus.closeAll());
 
   app.get<{ Params: { binId: string } }>('/api/v1/bins/:binId/events', async (req, reply) => {
-    const bin = await bins.authorize(req.params.binId, req.headers.authorization);
+    const bin = await bins.authorize(req.params.binId, req.headers.authorization, 'read');
     reply.hijack();
     const res = reply.raw;
     res.writeHead(200, {

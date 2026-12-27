@@ -179,7 +179,9 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
     reply.code(404).send(errorBody('NOT_FOUND', 'Route not found.')),
   );
 
-  const bins = new BinService(store, config, clock);
+  const auth = config.AUTH_MODE === 'off' ? undefined : new AuthService(teamStore, config, clock);
+  const access = auth ? { auth, team: teamStore } : undefined;
+  const bins = new BinService(store, config, clock, access);
   const queries = new RequestQueryService(store);
   const bus = new EventBus();
   if (options.notify) {
@@ -203,13 +205,16 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   const capture = new CaptureService(store, config, createRequestIdFactory(), clock, bus);
 
   app.get('/health', async () => ({ status: 'ok' }));
-  if (config.AUTH_MODE !== 'off') {
-    const auth = new AuthService(teamStore, config, clock);
+  if (auth) {
     await app.register(authRoutes, { auth, config, limitAccount });
-    const workspaces = new WorkspaceService(teamStore, config, clock);
-    await app.register(workspaceRoutes, { auth, workspaces });
+    const workspaces = new WorkspaceService(teamStore, config, clock, async (workspaceId) => {
+      for (const binId of await store.deleteWorkspaceBins(workspaceId)) {
+        bus.publish(binId, { type: 'deleted' });
+      }
+    });
+    await app.register(workspaceRoutes, { auth, workspaces, bins, store });
   }
-  await app.register(binRoutes, { bins, queries, store, bus });
+  await app.register(binRoutes, { bins, queries, store, bus, config, access });
   await app.register(sseRoutes, {
     bins,
     bus,

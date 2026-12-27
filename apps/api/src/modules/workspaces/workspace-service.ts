@@ -83,6 +83,8 @@ export class WorkspaceService {
     private readonly team: TeamStore,
     private readonly config: Config,
     private readonly clock: Clock,
+    /** Runs before a workspace is deleted, to remove what belongs to it elsewhere (its bins). */
+    private readonly onDelete: (workspaceId: string) => Promise<void> = async () => undefined,
   ) {}
 
   /** The caller's role, or 404 when they are not a member (a stranger cannot tell it exists). */
@@ -123,6 +125,7 @@ export class WorkspaceService {
 
   async remove(user: UserRecord, workspaceId: string) {
     await this.requireRole(user.id, workspaceId, 'owner');
+    await this.onDelete(workspaceId);
     await this.team.deleteWorkspace(workspaceId);
   }
 

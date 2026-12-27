@@ -20,6 +20,8 @@ const bin = (id: string, overrides: Partial<BinRecord> = {}): BinRecord => ({
   id,
   name: null,
   managementTokenHash: 'h'.repeat(64),
+  workspaceId: null,
+  createdBy: null,
   createdAt: T0,
   expiresAt: new Date(T0.getTime() + 3600_000),
   deletedAt: null,

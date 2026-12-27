@@ -38,6 +38,8 @@ export function redactHeaders(headers: HeaderMap): HeaderMap {
 export const createBinInputSchema = z.object({
   name: z.string().trim().min(1).max(100).optional(),
   ttlSeconds: z.number().int().min(60).optional(),
+  /** Creates the bin inside this workspace. Needs a signed-in member. */
+  workspaceId: z.string().min(1).max(100).optional(),
 });
 export type CreateBinInput = z.infer<typeof createBinInputSchema>;
 
@@ -161,7 +163,9 @@ export interface CreateBinResponse {
   name: string | null;
   captureUrl: string;
   dashboardUrl: string;
-  managementToken: string;
+  /** Null for a workspace bin: access comes from the workspace role, so removing a person removes it. */
+  managementToken: string | null;
+  workspaceId: string | null;
   createdAt: string;
   expiresAt: string;
 }
@@ -170,6 +174,7 @@ export interface BinMetadata {
   id: string;
   name: string | null;
   captureUrl: string;
+  workspaceId: string | null;
   createdAt: string;
   expiresAt: string;
   requestCount: number;

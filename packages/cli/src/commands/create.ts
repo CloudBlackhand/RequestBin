@@ -17,6 +17,9 @@ export async function create(args: string[], io: Io, store: BinStore): Promise<n
   const ttlSeconds = values.ttl ? Math.round(parseDuration(values.ttl, 'ttl') / 1000) : undefined;
   const created = await new ApiClient(apiUrl).createBin({ name: values.name, ttlSeconds });
 
+  if (!created.managementToken) {
+    throw new Error('The server made a workspace bin, which has no management token to save.');
+  }
   await store.save({
     id: created.id,
     apiUrl,

@@ -55,6 +55,28 @@ export class InMemoryStore implements BinStore {
     return { items, nextAfterId: eligible.length > limit && last ? last.id : null };
   }
 
+  async listWorkspaceBins(
+    workspaceId: string,
+    { limit, offset }: { limit: number; offset: number },
+  ) {
+    return [...this.bins.values()]
+      .filter((b) => b.workspaceId === workspaceId && !b.deletedAt)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      .slice(offset, offset + limit)
+      .map((b) => ({ ...b }));
+  }
+
+  async deleteWorkspaceBins(workspaceId: string) {
+    const ids = [...this.bins.values()]
+      .filter((b) => b.workspaceId === workspaceId)
+      .map((b) => b.id);
+    for (const id of ids) {
+      this.bins.delete(id);
+      this.requests.delete(id);
+    }
+    return ids;
+  }
+
   async getRequest(binId: string, requestId: string) {
     return this.requests.get(binId)?.find((r) => r.id === requestId) ?? null;
   }

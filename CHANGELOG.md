@@ -8,6 +8,7 @@ All notable changes to RequestBin are documented here. The format is based on
 
 ### Added
 
+- **Bins in workspaces (third part of v2.0)**: a signed-in member can create a bin in a workspace. It has no management token, so access follows the role (viewers read, members change) and removing a person removes their access. `AUTH_MODE=required` makes creating a bin need an account. A test walks every bin route against every role and against strangers (#57).
 - **Workspaces, roles and invitations (second part of v2.0)**: workspaces with `owner`, `admin`, `member` and `viewer` roles, member management, and single-use invitation links (no mail server) that create the account or add an existing one. A workspace always keeps an owner, strangers cannot tell a workspace exists, and a test fails when a route is added without a role (#57).
 - **Accounts (first part of v2.0)**: with `AUTH_MODE=optional` or `required`, the first account of an install can sign itself up, and accounts can sign in, out and change their password through `/api/v1/auth/...`. Passwords are scrypt hashes, sessions are opaque tokens stored hashed, sign-in is rate limited per address and per account. The default, `off`, changes nothing. Workspaces, roles and API keys follow (#57).
 - **CI smoke test for two API containers** on one PostgreSQL, started together on an empty database: realtime in both directions, shared data, clear and delete announced across instances (#51).

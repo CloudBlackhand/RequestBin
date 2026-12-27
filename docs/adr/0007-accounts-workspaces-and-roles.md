@@ -50,11 +50,13 @@ A workspace always has at least one owner.
 cannot manage people or mint more keys), are shown once, stored hashed, and can be revoked or
 expire. They work wherever a session works for bins.
 
-**The management token keeps working.** It is a capability for one bin. Workspace bins have one too,
-so the CLI and the existing dashboard links behave as before; a signed-in role is an additional way
-in, never a replacement. Authorization runs through one function that answers "may this caller do
-this to this bin?" for a token, a session or an API key, and a test walks every route to prove none
-skips it.
+**The management token keeps working for anonymous bins, and workspace bins have none.** A token is
+a capability nobody can take back: if workspace bins had one, removing a person would not remove
+their access, and nothing could say who did what. So a bin made in a workspace is reached only
+through a role (a session or an API key), and the token field is empty. Anonymous bins, the CLI and
+the existing dashboard links behave exactly as before. Authorization runs through one function that
+answers "may this caller do this to this bin?" for a token, a session or an API key; a session never
+opens an anonymous bin, and a test walks every bin route against every role to prove none skips it.
 
 **Isolation is checked in the backend**, on every read and write, by workspace id taken from the
 record, never from the request. Unknown, foreign and forbidden answer the same 404/401 shape used
