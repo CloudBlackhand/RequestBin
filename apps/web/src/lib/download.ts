@@ -29,3 +29,21 @@ export function exportRequest(
     'application/json',
   );
 }
+
+/** Saves a whole bin. `redacted` says whether credential headers were masked when it was read. */
+export function exportBin(
+  details: CapturedRequestDetail[],
+  binId: string,
+  captureUrl: string,
+  format: ExportFormat,
+  redacted: boolean,
+): void {
+  const doc =
+    format === 'har' ? toHar(details, captureUrl) : toExportJson(details, { binId, redacted });
+  downloadText(
+    `${binId}.${format}`,
+    `${JSON.stringify(doc, null, 2)}
+`,
+    'application/json',
+  );
+}

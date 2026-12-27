@@ -10,6 +10,7 @@ import { ConfirmDialog, CopyButton, Logo, Skeleton, ThemeToggle } from '../ui';
 import { CompareView } from './compare-view';
 import { EndpointBar } from './endpoint-bar';
 import { RequestDetail } from './request-detail';
+import { ExportDialog } from './export-dialog';
 import { ReplayDialog } from './replay-dialog';
 import { ResponseDialog } from './response-dialog';
 import { RequestList } from './request-list';
@@ -99,6 +100,7 @@ export function Dashboard({ binId }: { binId: string }) {
   const [confirm, setConfirm] = useState<'clear' | 'delete' | null>(null);
   const [responseOpen, setResponseOpen] = useState(false);
   const [replayOpen, setReplayOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   // `picking`: A is chosen, waiting for B. `viewing`: both chosen.
   const [compare, setCompare] = useState<
     { step: 'picking'; a: string } | { step: 'viewing'; a: string; b: string } | null
@@ -219,6 +221,7 @@ export function Dashboard({ binId }: { binId: string }) {
         requestCount={d.items.length}
         response={bin.response}
         onEditResponse={() => setResponseOpen(true)}
+        onExport={() => setExportOpen(true)}
         onClear={() => setConfirm('clear')}
         onDelete={() => setConfirm('delete')}
       />
@@ -320,6 +323,14 @@ export function Dashboard({ binId }: { binId: string }) {
         onCancel={() => setConfirm(null)}
         onConfirm={() => runAction('delete')}
       />
+      {exportOpen && d.token && (
+        <ExportDialog
+          binId={bin.id}
+          token={d.token}
+          captureUrl={bin.captureUrl}
+          onClose={() => setExportOpen(false)}
+        />
+      )}
       {replayOpen && detail.status === 'ready' && (
         <ReplayDialog
           detail={detail.detail}
