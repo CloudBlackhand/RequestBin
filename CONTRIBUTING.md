@@ -26,6 +26,7 @@ CI runs the same steps, plus the integration suite against a real PostgreSQL, a 
 - **Treat captured data as untrusted.** It must reach the UI as text only, and must never appear in logs.
 - **Keep capture and management separate.** The capture route is public by design and must not grow read or management behaviour.
 - **Database changes** go through a migration: edit `apps/api/src/db/schema.ts`, run `pnpm --filter @requestbin/api db:generate`, and commit the generated SQL.
+- **New routes are guarded by default.** Put a route under `/api/v1/bins/:binId` and `route-guards.test.ts` checks that it rejects a missing or wrong token (with the same answer as for an unknown bin) and reports deleted and expired bins. A route anywhere else fails that test until you list it as public on purpose.
 - **API changes** must be reflected in `docs/openapi.yaml`; a test fails if the document and the routes drift apart.
-- **Scope.** Accounts, billing, forwarding/replay and similar features are out of scope for v0.1. Open an issue before starting anything large.
+- **Scope.** Accounts, billing and server-side forwarding or replay are out of scope. Open an issue before starting anything large.
 - **Commits.** Short imperative subject; explain the why in the body when it is not obvious.
