@@ -43,6 +43,24 @@ export function createDatabase(databaseUrl: string, options: DatabaseOptions = {
   return { db, pool };
 }
 
+/** Arbitrary but fixed: every instance must ask for the same lock. */
+const MIGRATION_LOCK_KEY = 726_194_001;
+
+/**
+ * Applies pending migrations. Instances that start together queue on a session-level advisory lock
+ * instead of all running the same DDL at once; the ones that wait find nothing left to apply.
+ */
 export async function runMigrations(db: ReturnType<typeof createDatabase>['db']) {
-  await migrate(db, { migrationsFolder: MIGRATIONS_FOLDER });
+  // The lock belongs to a connection, so migrations must run on the very connection that took it.
+  const client = await db.$client.connect();
+  try {
+    await client.query('select pg_advisory_lock($1)', [MIGRATION_LOCK_KEY]);
+    try {
+      await migrate(drizzle(client, { schema }), { migrationsFolder: MIGRATIONS_FOLDER });
+    } finally {
+      await client.query('select pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY]);
+    }
+  } finally {
+    client.release();
+  }
 }

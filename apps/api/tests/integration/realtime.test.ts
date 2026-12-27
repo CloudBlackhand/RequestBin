@@ -1,6 +1,7 @@
 import type { RequestSummary } from '@requestbin/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createBin, createTestApp, type TestContext } from './helpers';
+import { openStream as connectStream } from './sse-client';
 
 let ctx: TestContext;
 let baseUrl: string;
@@ -11,45 +12,8 @@ beforeEach(async () => {
 });
 afterEach(() => ctx.app.close());
 
-interface SseEvent {
-  event: string;
-  data: unknown;
-}
-
-async function openStream(binId: string, headers: Record<string, string>) {
-  const abort = new AbortController();
-  const res = await fetch(`${baseUrl}/api/v1/bins/${binId}/events`, {
-    headers,
-    signal: abort.signal,
-  });
-  const reader = res.body?.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  const events: SseEvent[] = [];
-
-  async function next(): Promise<SseEvent> {
-    for (;;) {
-      const sep = buffer.indexOf('\n\n');
-      if (sep !== -1) {
-        const block = buffer.slice(0, sep);
-        buffer = buffer.slice(sep + 2);
-        const event = /^event: (.+)$/m.exec(block)?.[1];
-        const data = /^data: (.+)$/m.exec(block)?.[1];
-        if (!event) continue;
-        const parsed = { event, data: data ? (JSON.parse(data) as unknown) : null };
-        events.push(parsed);
-        return parsed;
-      }
-      const chunk = await Promise.race([
-        reader!.read(),
-        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('SSE timeout')), 5000)),
-      ]);
-      if (chunk.done) throw new Error('stream ended');
-      buffer += decoder.decode(chunk.value, { stream: true });
-    }
-  }
-  return { res, next, close: () => abort.abort(), events };
-}
+const openStream = (binId: string, headers: Record<string, string>) =>
+  connectStream(baseUrl, binId, headers);
 
 describe('realtime stream', () => {
   it('requires the management token', async () => {

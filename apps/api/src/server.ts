@@ -2,6 +2,7 @@ import { buildApp } from './app';
 import { loadConfig } from './config';
 import { createDatabase, runMigrations } from './db/client';
 import { InMemoryStore } from './modules/storage/in-memory-store';
+import { createPgNotifyChannel } from './modules/realtime/pg-notify-channel';
 import { PostgresStore } from './modules/storage/postgres-store';
 import { startRetentionCleanup } from './modules/storage/retention-cleanup';
 
@@ -18,7 +19,11 @@ async function main() {
   const database = config.DATABASE_URL ? createDatabase(config.DATABASE_URL) : null;
 
   const store = database ? new PostgresStore(database.db) : new InMemoryStore();
-  const app = await buildApp({ config, store });
+  const notify =
+    database && config.DATABASE_URL && config.EVENT_BUS !== 'memory'
+      ? createPgNotifyChannel({ connectionString: config.DATABASE_URL, pool: database.pool })
+      : undefined;
+  const app = await buildApp({ config, store, notify });
   if (!database)
     app.log.warn('DATABASE_URL not set: using in-memory storage, data is lost on restart');
 

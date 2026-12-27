@@ -88,6 +88,24 @@ describe('CORS_ALLOWED_ORIGINS', () => {
   });
 });
 
+describe('EVENT_BUS', () => {
+  it('defaults to auto, which uses PostgreSQL when there is one', () => {
+    expect(loadConfig({}).EVENT_BUS).toBe('auto');
+    expect(loadConfig({ EVENT_BUS: 'memory' }).EVENT_BUS).toBe('memory');
+  });
+
+  it('refuses postgres without a database and unknown values', () => {
+    expect(() => loadConfig({ EVENT_BUS: 'postgres' })).toThrow(
+      /EVENT_BUS=postgres needs DATABASE_URL/,
+    );
+    expect(
+      loadConfig({ EVENT_BUS: 'postgres', DATABASE_URL: 'postgresql://u:p@localhost/db' })
+        .EVENT_BUS,
+    ).toBe('postgres');
+    expect(() => loadConfig({ EVENT_BUS: 'redis' })).toThrow(/EVENT_BUS/);
+  });
+});
+
 describe('limits configuration', () => {
   it('caps what a stalled event-stream client may queue', () => {
     expect(loadConfig({}).SSE_MAX_BUFFERED_BYTES).toBe(1_048_576);

@@ -69,6 +69,8 @@ const schema = z
     SSE_HEARTBEAT_SECONDS: z.coerce.number().int().min(1).default(20),
     SSE_MAX_BUFFERED_BYTES: z.coerce.number().int().min(1024).default(1_048_576),
     DATABASE_URL: z.string().url().optional(),
+    /** How API instances tell each other about new requests. `auto` uses PostgreSQL when there is one. */
+    EVENT_BUS: z.enum(['auto', 'memory', 'postgres']).default('auto'),
     AUTO_MIGRATE: z
       .enum(['true', 'false'])
       .default('true')
@@ -83,6 +85,10 @@ const schema = z
   .refine((c) => c.NODE_ENV !== 'production' || c.DATABASE_URL, {
     message: 'DATABASE_URL is required in production',
     path: ['DATABASE_URL'],
+  })
+  .refine((c) => c.EVENT_BUS !== 'postgres' || c.DATABASE_URL, {
+    message: 'EVENT_BUS=postgres needs DATABASE_URL',
+    path: ['EVENT_BUS'],
   })
   .refine((c) => c.DEFAULT_BIN_TTL_SECONDS <= c.MAX_BIN_TTL_SECONDS, {
     message: 'DEFAULT_BIN_TTL_SECONDS must not exceed MAX_BIN_TTL_SECONDS',
