@@ -4,7 +4,9 @@ All notable changes to RequestBin are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - 2026-12-27
+
+Teams. RequestBin grows from a single-user tool into something a whole team can run: accounts, workspaces, roles, invitations, API keys, an audit log, retention, workspace-wide search and read-only share links. Upgrading is seamless — the default `AUTH_MODE=off` changes nothing, anonymous bins work exactly as before, and every team feature is opt-in.
 
 ### Added
 
@@ -86,6 +88,7 @@ HTTP requests, self-hosted in one small monorepo.
   `docs/benchmarks.md`, OpenAPI documentation enforced by a test, and CI that runs everything
   plus a Docker Compose smoke test on every change.
 
-[unreleased]: https://github.com/CloudBlackhand/RequestBin/compare/v0.1.1...HEAD
+[unreleased]: https://github.com/CloudBlackhand/RequestBin/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/CloudBlackhand/RequestBin/compare/v0.1.1...v2.0.0
 [0.1.1]: https://github.com/CloudBlackhand/RequestBin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/CloudBlackhand/RequestBin/tree/v0.1.0
