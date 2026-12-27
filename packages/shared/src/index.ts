@@ -136,6 +136,24 @@ export const listRequestsQuerySchema = z.object({
   cursor: z.string().min(1).max(200).optional(),
 });
 
+export const searchRequestsQuerySchema = z.object({
+  q: z.string().min(1).max(200),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+
+export type SearchField = 'method' | 'path' | 'query' | 'headers' | 'body';
+
+export interface SearchHit extends RequestSummary {
+  /** Where the text was found. */
+  matches: SearchField[];
+}
+
+export interface SearchResponse {
+  items: SearchHit[];
+  /** True when more requests matched than `limit`. */
+  truncated: boolean;
+}
+
 export interface CreateBinResponse {
   id: string;
   name: string | null;

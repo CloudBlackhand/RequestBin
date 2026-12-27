@@ -118,6 +118,37 @@ test('captured HTML is rendered inertly', async ({ page, request }) => {
   expect(await page.title()).toBe(title);
 });
 
+test('search finds text inside headers and bodies and a request that arrives later', async ({
+  page,
+  request,
+}) => {
+  const { captureUrl } = await createBinViaUi(page);
+  await send(request, `${captureUrl}/one`, {
+    method: 'POST',
+    headers: { 'content-type': 'text/plain' },
+    data: 'order ORD-7781 shipped',
+  });
+  await send(request, `${captureUrl}/two`, {
+    method: 'PUT',
+    headers: { 'x-trace-id': 'trace-9f3a' },
+  });
+  await expect(page.getByRole('button', { name: /PUT/ })).toBeVisible();
+
+  await page.getByLabel('Filter requests').fill('ord-7781');
+  await expect(page.getByText(/found in body/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /PUT/ })).toHaveCount(0);
+
+  await page.getByLabel('Filter requests').fill('trace-9f3a');
+  await expect(page.getByText(/found in headers/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /POST/ })).toHaveCount(0);
+
+  await send(request, `${captureUrl}/three`, {
+    method: 'PATCH',
+    headers: { 'x-trace-id': 'trace-9f3a-again' },
+  });
+  await expect(page.getByRole('button', { name: /PATCH/ })).toBeVisible();
+});
+
 test('search filters the list and pause buffers new requests', async ({ page, request }) => {
   const { captureUrl } = await createBinViaUi(page);
   await send(request, `${captureUrl}/alpha`, { method: 'POST' });

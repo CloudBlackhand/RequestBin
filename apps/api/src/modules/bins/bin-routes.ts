@@ -2,6 +2,7 @@ import {
   binResponseSchema,
   createBinInputSchema,
   listRequestsQuerySchema,
+  searchRequestsQuerySchema,
   type BinMetadata,
   type CreateBinResponse,
 } from '@requestbin/shared';
@@ -101,6 +102,12 @@ export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
     await store.clearRequests(bin.id);
     bus.publish(bin.id, { type: 'cleared' });
     return reply.code(204).send();
+  });
+
+  app.get<BinParams>('/api/v1/bins/:binId/search', async (req) => {
+    const bin = await authorize(req);
+    const { q, limit } = searchRequestsQuerySchema.parse(req.query);
+    return queries.search(bin.id, q, limit);
   });
 
   app.get<RequestParams>('/api/v1/bins/:binId/requests/:requestId', async (req) => {

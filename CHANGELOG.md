@@ -8,6 +8,7 @@ All notable changes to RequestBin are documented here. The format is based on
 
 ### Added
 
+- **Search inside headers and bodies**: the dashboard filter now also finds text in query parameters, header names and values, and text bodies (multipart parts included) through `GET /api/v1/bins/{binId}/search`, and shows where each request matched. Credential header values are never searched (#45).
 - **Export requests as JSON or HAR**: `requestbin export` for a whole bin or one request, and JSON/HAR download buttons on a request in the dashboard. Credentials stay redacted unless you ask for them (#43).
 - **Several API instances can share one database.** Realtime events now cross instances through PostgreSQL `LISTEN/NOTIFY`, so a request captured on one instance shows up on a dashboard served by another; migrations take an advisory lock, so instances started together no longer fail (five of six did in the test) (#41).
 - **Compare two requests** in the dashboard: summary, query parameters, headers and body side by side, with only the differences shown by default (#39).

@@ -55,18 +55,18 @@ RequestBin is that place, and it is small enough to read in an afternoon.
 
 ## Features
 
-| Area             | What you get                                                                                                                                                                                                                                    |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Capture**      | All 7 methods on `/b/:binId` and any sub-path. Binary bodies kept exactly (base64 when not UTF-8). CORS enabled on capture URLs so browsers can call them.                                                                                      |
-| **Inspection**   | Method, path, query, headers, content type, size, source IP, timestamp. Body as **Pretty** (highlighted JSON), **Form** (decoded urlencoded), **Parts** (multipart uploads, field by field) or **Raw**.                                         |
-| **Realtime**     | SSE stream with automatic reconnect. **Pause** buffers new arrivals and tells you how many are waiting.                                                                                                                                         |
-| **Workflow**     | Filter by method or path, group by day, copy the URL, a ready-made `curl`, headers or body, any captured request as a `curl` command to replay it yourself, or download it as JSON or HAR. Clear history or delete the bin (with confirmation). |
-| **Compare**      | Pick two requests and see what changed: summary, query, headers and body (JSON by path, text by line, multipart by part). Redacted values stay marked until revealed.                                                                           |
-| **Mock replies** | Make a bin answer with any status, headers, body and delay (up to 10 s) from the dashboard or the API. Replies are sandboxed, so an HTML body cannot run scripts.                                                                               |
-| **Lifecycle**    | TTL from 1 minute to 7 days (default 24 h). Expiry shown in the dashboard. Expired and deleted bins stop accepting requests and are purged by a background job.                                                                                 |
-| **Safety**       | Sensitive headers masked until you reveal them. Content rendered as text only, behind a CSP. Rate limits, body/header/count/bytes limits. Secrets never logged.                                                                                 |
-| **Self-hosting** | PostgreSQL with auto-applied migrations (or in-memory for a quick try). Docker Compose. OpenAPI document kept in sync with the routes by a test.                                                                                                |
-| **Dashboard UX** | Light and dark themes, responsive layout (list first on phones), empty, loading, error, expired, deleted and no-access states, recent bins on the home page.                                                                                    |
+| Area             | What you get                                                                                                                                                                                                                                                        |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Capture**      | All 7 methods on `/b/:binId` and any sub-path. Binary bodies kept exactly (base64 when not UTF-8). CORS enabled on capture URLs so browsers can call them.                                                                                                          |
+| **Inspection**   | Method, path, query, headers, content type, size, source IP, timestamp. Body as **Pretty** (highlighted JSON), **Form** (decoded urlencoded), **Parts** (multipart uploads, field by field) or **Raw**.                                                             |
+| **Realtime**     | SSE stream with automatic reconnect. **Pause** buffers new arrivals and tells you how many are waiting.                                                                                                                                                             |
+| **Workflow**     | Search by method, path, headers or body text, group by day, copy the URL, a ready-made `curl`, headers or body, any captured request as a `curl` command to replay it yourself, or download it as JSON or HAR. Clear history or delete the bin (with confirmation). |
+| **Compare**      | Pick two requests and see what changed: summary, query, headers and body (JSON by path, text by line, multipart by part). Redacted values stay marked until revealed.                                                                                               |
+| **Mock replies** | Make a bin answer with any status, headers, body and delay (up to 10 s) from the dashboard or the API. Replies are sandboxed, so an HTML body cannot run scripts.                                                                                                   |
+| **Lifecycle**    | TTL from 1 minute to 7 days (default 24 h). Expiry shown in the dashboard. Expired and deleted bins stop accepting requests and are purged by a background job.                                                                                                     |
+| **Safety**       | Sensitive headers masked until you reveal them. Content rendered as text only, behind a CSP. Rate limits, body/header/count/bytes limits. Secrets never logged.                                                                                                     |
+| **Self-hosting** | PostgreSQL with auto-applied migrations (or in-memory for a quick try). Docker Compose. OpenAPI document kept in sync with the routes by a test.                                                                                                                    |
+| **Dashboard UX** | Light and dark themes, responsive layout (list first on phones), empty, loading, error, expired, deleted and no-access states, recent bins on the home page.                                                                                                        |
 
 <details>
 <summary><b>More screenshots</b> (dark theme, home page)</summary>
@@ -341,6 +341,7 @@ Two surfaces: a public **capture** endpoint and a **management** API that needs 
 | `GET` / `DELETE` | `/api/v1/bins/:binId`              | token | Bin metadata and request count / delete the bin |
 | `GET` / `DELETE` | `/api/v1/bins/:binId/requests`     | token | List (cursor pagination) / clear history        |
 | `PUT` / `DELETE` | `/api/v1/bins/:binId/response`     | token | Set / reset the custom capture response         |
+| `GET`            | `/api/v1/bins/:binId/search`       | token | Text search in headers, bodies, query (`?q=`)   |
 | `GET`            | `/api/v1/bins/:binId/requests/:id` | token | Full detail (`?redact=false` for real headers)  |
 | `GET`            | `/api/v1/bins/:binId/events`       | token | Server-Sent Events stream                       |
 | `GET`            | `/health`                          | none  | Liveness                                        |

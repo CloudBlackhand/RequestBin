@@ -1,10 +1,13 @@
 'use client';
 
-import type { RequestSummary } from '@requestbin/shared';
+import type { RequestSummary, SearchField } from '@requestbin/shared';
 import { Pause, Play, Search, X } from 'lucide-react';
 import { useMemo } from 'react';
 import { formatBytes, formatTime, groupByDay, matchesSearch } from '@/lib/format';
 import { Button, MethodBadge, Skeleton, Spinner } from '../ui';
+import { MIN_SEARCH_LENGTH, type SearchState } from './use-request-search';
+
+const HIDDEN_FIELDS: ReadonlySet<SearchField> = new Set(['method', 'path']);
 
 export function RequestList({
   items,
@@ -23,6 +26,7 @@ export function RequestList({
   picking = false,
   onCancelPicking,
   compareLabels,
+  searchResults,
 }: {
   items: RequestSummary[];
   loading: boolean;
@@ -42,8 +46,17 @@ export function RequestList({
   onCancelPicking?: () => void;
   /** The two requests being compared, so the list can mark them. */
   compareLabels?: { a: string; b: string };
+  /** Server-side matches in headers and bodies, merged with the instant method/path filter. */
+  searchResults?: SearchState;
 }) {
-  const visible = useMemo(() => items.filter((i) => matchesSearch(i, search)), [items, search]);
+  const hits = searchResults?.hits;
+  const visible = useMemo(() => {
+    const local = items.filter((i) => matchesSearch(i, search));
+    if (!hits || hits.size === 0) return local;
+    const have = new Set(local.map((i) => i.id));
+    const extra = [...hits.values()].filter((h) => !have.has(h.id));
+    return extra.length === 0 ? local : [...local, ...extra].sort((a, b) => (a.id < b.id ? 1 : -1));
+  }, [items, search, hits]);
   const groups = useMemo(() => groupByDay(visible), [visible]);
 
   return (
@@ -83,7 +96,7 @@ export function RequestList({
               type="search"
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Filter by method or path"
+              placeholder="Search method, path, headers, body"
               aria-label="Filter requests"
               className="h-7 w-full rounded-md border border-line-strong bg-surface pr-7 pl-7 text-xs placeholder:text-fg-subtle focus:border-accent focus:outline-none [&::-webkit-search-cancel-button]:hidden"
             />
@@ -98,6 +111,18 @@ export function RequestList({
             )}
           </div>
         </div>
+        {search.trim().length >= MIN_SEARCH_LENGTH &&
+          searchResults &&
+          searchResults.status !== 'idle' && (
+            <p role="status" className="text-[11px] text-fg-subtle">
+              {searchResults.status === 'loading' && 'Searching headers and bodies…'}
+              {searchResults.status === 'error' &&
+                'Header and body search is unavailable. Showing method and path matches only.'}
+              {searchResults.status === 'ready' &&
+                searchResults.truncated &&
+                'Showing the newest matches only. Narrow the search to see the rest.'}
+            </p>
+          )}
         {picking && (
           <div
             role="status"
@@ -175,6 +200,7 @@ export function RequestList({
                   </span>
                   <span className="mt-0.5 block truncate pl-[66px] text-[11px] text-fg-subtle">
                     {item.contentType ?? 'no content type'} · {formatBytes(item.sizeBytes)}
+                    {foundIn(hits?.get(item.id)?.matches)}
                   </span>
                 </button>
               ))}
@@ -192,4 +218,9 @@ export function RequestList({
       </div>
     </div>
   );
+}
+
+function foundIn(matches: SearchField[] | undefined): string {
+  const where = matches?.filter((m) => !HIDDEN_FIELDS.has(m));
+  return where?.length ? ` · found in ${where.join(', ')}` : '';
 }
