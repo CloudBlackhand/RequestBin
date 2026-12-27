@@ -18,7 +18,7 @@ pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build
 pnpm test:e2e       # browser tests; set PW_CHANNEL=msedge or chrome to use an installed browser
 ```
 
-CI runs the same steps, plus the integration suite against a real PostgreSQL and a Docker Compose smoke test.
+CI runs the same steps, plus the integration suite against a real PostgreSQL, a Docker Compose smoke test, and a second one that starts two API containers on one database (`infra/smoke-multi-instance.sh`; you can run it yourself against any two instance URLs, it needs `curl` and `jq`).
 
 ## Guidelines
 

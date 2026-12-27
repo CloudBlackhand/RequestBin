@@ -79,6 +79,22 @@ jobs:
           path: apps/web/test-results
           retention-days: 7
 
+  compose-multi:
+    name: Two API instances smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start two API instances on an empty database at the same time
+        run: docker compose -f compose.yml -f infra/compose.multi.yml up --build --detach --wait --wait-timeout 300 db api api2
+      - name: Check realtime and data across the instances
+        run: infra/smoke-multi-instance.sh http://localhost:3001 http://localhost:3002
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f compose.yml -f infra/compose.multi.yml logs --no-color
+      - name: Tear down
+        if: always()
+        run: docker compose -f compose.yml -f infra/compose.multi.yml down --volumes
+
   compose:
     name: Docker Compose smoke test
     runs-on: ubuntu-latest

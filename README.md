@@ -484,6 +484,7 @@ Yes, as long as they share one PostgreSQL database.
 - **Migrations** are safe to start together: instances queue on an advisory lock.
 - **Rate limits** are counted per instance, so the real ceiling is the configured limit times the number of instances. A shared counter would add a database write to every capture request, flood traffic included, so this is deliberate; set the limits with that in mind.
 - **Background cleanup** runs on every instance and is idempotent.
+- CI starts two containers on an empty database at the same time and checks all of this against the shipped images (`infra/smoke-multi-instance.sh`).
 
 </details>
 
@@ -496,7 +497,7 @@ Yes, as long as they share one PostgreSQL database.
 
 ## Roadmap
 
-Not in v0.1, and not promised: user accounts and teams, server-side forwarding, custom domains, multi-instance realtime and shared rate limits, exporting requests, signature-verification helpers for common providers.
+Not built, and not promised: user accounts and teams, server-side forwarding, custom domains, shared rate limits across instances, signature-verification helpers for common providers.
 
 ## Contributing
 
