@@ -111,6 +111,22 @@ export class AuthService {
       throw err;
     }
     if (result !== 'ok') throw errors.inviteInvalid();
+    // Joining is a workspace event, whichever door the person came in through.
+    await this.team.createAuditEntries([
+      {
+        id: generateAuditEntryId(),
+        workspaceId: invite.workspaceId,
+        actorType: 'user',
+        actorId: user.id,
+        actorLabel: user.email,
+        action: 'invite-accepted',
+        targetType: 'invite',
+        targetId: invite.id,
+        targetLabel: null,
+        details: { role: invite.role },
+        createdAt: now,
+      },
+    ]);
     return this.startSession(user, userAgent);
   }
 

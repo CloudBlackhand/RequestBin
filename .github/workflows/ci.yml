@@ -95,6 +95,22 @@ jobs:
         if: always()
         run: docker compose -f compose.yml -f infra/compose.multi.yml down --volumes
 
+  compose-auth:
+    name: Team smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start the API with accounts required
+        run: docker compose -f compose.yml -f infra/compose.auth.yml up --build --detach --wait --wait-timeout 300 db api
+      - name: Exercise the team path end to end
+        run: infra/smoke-auth.sh http://localhost:3001
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose -f compose.yml -f infra/compose.auth.yml logs --no-color
+      - name: Tear down
+        if: always()
+        run: docker compose -f compose.yml -f infra/compose.auth.yml down --volumes
+
   compose:
     name: Docker Compose smoke test
     runs-on: ubuntu-latest

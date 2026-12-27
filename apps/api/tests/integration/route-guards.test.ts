@@ -22,8 +22,8 @@ const SESSION = new Set([
 const isSession = (r: Route) =>
   SESSION.has(`${r.method} ${r.url}`) || r.url.startsWith('/api/v1/workspaces');
 const CAPTURE = /^\/b\/:binId(\/\*)?$/;
-/** Share-link routes: the token in the path is the whole credential, resolved uniformly in share-routes. */
-const SHARE = /^\/api\/v1\/share\/:token/;
+/** Share-link routes: the bearer token is the whole credential, resolved uniformly in share-routes. */
+const SHARE = /^\/api\/v1\/share(\/requests(\/:requestId)?)?$/;
 const MANAGEMENT = '/api/v1/bins/:binId';
 
 interface Route {

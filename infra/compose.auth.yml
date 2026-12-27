@@ -1,0 +1,8 @@
+# The API with accounts required, for the team smoke test:
+#   docker compose -f compose.yml -f infra/compose.auth.yml up --build --detach --wait db api
+#   infra/smoke-auth.sh http://localhost:3001
+services:
+  api:
+    environment:
+      AUTH_MODE: required
+      RATE_LIMIT_ENABLED: 'false'

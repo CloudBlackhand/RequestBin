@@ -84,6 +84,7 @@ RequestBin is that place, and it is small enough to read in an afternoon.
 | **Lifecycle**    | TTL from 1 minute to 7 days (default 24 h). Expiry shown in the dashboard. Expired and deleted bins stop accepting requests and are purged by a background job.                                                                                                                                                             |
 | **Safety**       | Sensitive headers masked until you reveal them. Content rendered as text only, behind a CSP. Rate limits, body/header/count/bytes limits. Secrets never logged.                                                                                                                                                             |
 | **Self-hosting** | PostgreSQL with auto-applied migrations (or in-memory for a quick try). Docker Compose. OpenAPI document kept in sync with the routes by a test.                                                                                                                                                                            |
+| **Teams**        | Optional accounts and workspaces: invite-by-link, roles (viewer to owner), API keys for automation, an audit log, per-workspace retention, and read-only share links for people outside. Off by default — see [Running for a team](docs/team.md).                                                                           |
 | **Dashboard UX** | Light and dark themes, responsive layout (list first on phones), empty, loading, error, expired, deleted and no-access states, recent bins on the home page.                                                                                                                                                                |
 
 <details open>
@@ -521,7 +522,7 @@ Yes, as long as they share one PostgreSQL database.
 
 ## Roadmap
 
-Not built, and not promised: user accounts and teams, server-side forwarding, custom domains, shared rate limits across instances, signature-verification helpers for common providers.
+Not built, and not promised: server-side forwarding, custom domains, shared rate limits across instances, signature-verification helpers for common providers. Accounts and teams exist — see [Running for a team](docs/team.md).
 
 ## Contributing
 

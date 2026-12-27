@@ -197,6 +197,31 @@ describe('the audit log', () => {
     });
   });
 
+  it('records invite-accepted when someone registers through the invitation', async () => {
+    await start();
+    const f = await founder();
+    const invite = await call('POST', `/api/v1/workspaces/${f.workspaceId}/invites`, f.token, {
+      role: 'member',
+    });
+    expect(invite.statusCode).toBe(201);
+    const joined = await call('POST', '/api/v1/auth/register', undefined, {
+      email: 'newcomer@example.com',
+      name: 'Newcomer',
+      password: PASSWORD,
+      inviteToken: invite.json().token,
+    });
+    expect(joined.statusCode).toBe(201);
+
+    const items = await audit(f.workspaceId, f.token);
+    const accepted = items.filter((i) => i.action === 'invite-accepted');
+    expect(accepted).toHaveLength(1);
+    expect(accepted[0]).toMatchObject({
+      actorType: 'user',
+      actorId: joined.json().user.id,
+      actorLabel: 'newcomer@example.com',
+    });
+  });
+
   it('never writes secrets into the log', async () => {
     await start();
     const f = await founder();

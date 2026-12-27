@@ -74,7 +74,9 @@ creates and revokes its shares. The link only ever reads: bin metadata and reque
 credentials redacted, because the shape of a webhook is what you share — not your secrets. A share
 dies with its bin. This narrows the rule that workspace bins have no capability token: the share is
 one, but a bounded, revocable, expiring and audited one, which is exactly what the management token
-is not.
+is not. Like every other credential, the share token travels in the Authorization header — never in
+a URL path, because paths land in reverse-proxy access logs and a share leaked there is a live read
+credential. The dashboard link carries it in the fragment for the same reason.
 
 **An audit log records who did what**: sign-ins, member and role changes, invites, key creation and
 revocation, bin creation, clearing and deletion, retention changes, share creation and revocation. It stores the actor, the action,

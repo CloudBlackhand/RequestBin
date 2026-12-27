@@ -81,26 +81,27 @@ describe('share links', () => {
     expect(shareUrl).toContain('/share#token=');
 
     // Metadata, list and detail — no credentials of any kind.
-    const meta = await call('GET', `/api/v1/share/${shareToken}`);
+    const meta = await call('GET', '/api/v1/share', shareToken);
     expect(meta.statusCode).toBe(200);
     expect(meta.json().bin.id).toBe(binId);
     expect(meta.json().bin.requestCount).toBe(1);
     expect(meta.json().bin.captureUrl ?? null).toBeNull();
 
-    const list = await call('GET', `/api/v1/share/${shareToken}/requests`);
+    const list = await call('GET', '/api/v1/share/requests', shareToken);
     expect(list.statusCode).toBe(200);
     expect(list.json().items).toHaveLength(1);
 
     const detail = await call(
       'GET',
-      `/api/v1/share/${shareToken}/requests/${list.json().items[0].id}`,
+      `/api/v1/share/requests/${list.json().items[0].id}`,
+      shareToken,
     );
     expect(detail.statusCode).toBe(200);
     expect(detail.json().path).toContain('/hook');
 
     // Nothing write-like exists on the share routes.
-    expect((await call('DELETE', `/api/v1/share/${shareToken}`)).statusCode).toBe(404);
-    expect((await call('POST', `/api/v1/share/${shareToken}/requests`)).statusCode).toBe(404);
+    expect((await call('DELETE', '/api/v1/share', shareToken)).statusCode).toBe(404);
+    expect((await call('POST', '/api/v1/share/requests', shareToken)).statusCode).toBe(404);
   });
 
   it('always redacts credentials, even when asked not to', async () => {
@@ -115,10 +116,11 @@ describe('share links', () => {
     });
     const created = await call('POST', `/api/v1/bins/${binId}/shares`, f.token, {});
     const shareToken = created.json().token;
-    const list = await call('GET', `/api/v1/share/${shareToken}/requests`);
+    const list = await call('GET', '/api/v1/share/requests', shareToken);
     const detail = await call(
       'GET',
-      `/api/v1/share/${shareToken}/requests/${list.json().items[0].id}?redact=false`,
+      `/api/v1/share/requests/${list.json().items[0].id}?redact=false`,
+      shareToken,
     );
     expect(JSON.stringify(detail.json())).not.toContain('topsecretvalue');
   });
@@ -134,20 +136,23 @@ describe('share links', () => {
 
     // A revoked share answers exactly like one that never existed.
     await call('DELETE', `/api/v1/bins/${binId}/shares/${shareId}`, f.token);
-    expect((await call('GET', `/api/v1/share/${shareToken}`)).statusCode).toBe(404);
-    expect((await call('GET', '/api/v1/share/rbsh_neverexisted')).statusCode).toBe(404);
+    expect((await call('GET', '/api/v1/share', shareToken)).statusCode).toBe(404);
+    expect((await call('GET', '/api/v1/share', 'rbsh_neverexisted')).statusCode).toBe(404);
+    // And a missing or malformed credential is indistinguishable from an unknown one.
+    expect((await call('GET', '/api/v1/share')).statusCode).toBe(404);
+    expect((await call('GET', '/api/v1/share', 'mgt_notashare')).statusCode).toBe(404);
 
     // So does an expired one.
     const second = await call('POST', `/api/v1/bins/${binId}/shares`, f.token, {
       ttlSeconds: 3600,
     });
     ctx.clock.now = new Date(ctx.clock.now.getTime() + 3601 * 1000);
-    expect((await call('GET', `/api/v1/share/${second.json().token}`)).statusCode).toBe(404);
+    expect((await call('GET', '/api/v1/share', second.json().token)).statusCode).toBe(404);
 
     // And a deleted bin is a 410, the same the owner sees.
     const third = await call('POST', `/api/v1/bins/${binId}/shares`, f.token, { ttlSeconds: 7200 });
     await call('DELETE', `/api/v1/bins/${binId}`, f.token);
-    expect((await call('GET', `/api/v1/share/${third.json().token}`)).statusCode).toBe(410);
+    expect((await call('GET', '/api/v1/share', third.json().token)).statusCode).toBe(410);
   });
 
   it('lists shares without their tokens and caps the ttl', async () => {
@@ -203,7 +208,7 @@ describe('share links', () => {
     const created = await call('POST', `/api/v1/bins/${binId}/shares`, managementToken, {});
     expect(created.statusCode).toBe(201);
     const shareToken = created.json().token;
-    const meta = await call('GET', `/api/v1/share/${shareToken}`);
+    const meta = await call('GET', '/api/v1/share', shareToken);
     expect(meta.statusCode).toBe(200);
     expect(meta.json().bin.id).toBe(binId);
   });
