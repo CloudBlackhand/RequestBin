@@ -50,6 +50,6 @@ The significant ones are recorded as ADRs in [adr/](adr/README.md); this is the 
 - **Inert rendering.** Captured data reaches the DOM only as React text nodes (no `dangerouslySetInnerHTML` for captured content); JSON highlighting is done by a tokenizer that emits `<span>` text. The dashboard also sends a Content-Security-Policy.
 - **Logs.** Request logs contain the method and the route template only: no URLs (they hold bin ids), query strings, headers, bodies or tokens. A test enforces it.
 
-## Not in v0.1
+## Not built
 
-Accounts, billing, request forwarding or replay, retries, custom domains, multi-instance realtime, per-user quotas. See the brief for the reasoning.
+Accounts, billing, server-side forwarding or replay (replay runs from the user's machine, through the CLI or a copied `curl`), retries, custom domains, shared rate limits across instances, per-user quotas.

@@ -1,0 +1,25 @@
+# A second API container on the same database, for the multi-instance smoke test:
+#   docker compose -f compose.yml -f infra/compose.multi.yml up --build --detach --wait
+#   infra/smoke-multi-instance.sh http://localhost:3001 http://localhost:3002
+services:
+  api2:
+    build:
+      context: .
+      dockerfile: infra/docker/Dockerfile
+      target: api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://requestbin:${POSTGRES_PASSWORD:-requestbin}@db:5432/requestbin
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+      API_BASE_URL: ${API_BASE_URL:-http://localhost:3001}
+      DEFAULT_BIN_TTL_SECONDS: ${DEFAULT_BIN_TTL_SECONDS:-86400}
+      MAX_REQUEST_BODY_BYTES: ${MAX_REQUEST_BODY_BYTES:-1048576}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+    ports:
+      - '${API2_PORT:-3002}:3001'
