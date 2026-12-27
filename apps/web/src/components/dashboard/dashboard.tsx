@@ -10,6 +10,7 @@ import { ConfirmDialog, CopyButton, Logo, Skeleton, ThemeToggle } from '../ui';
 import { CompareView } from './compare-view';
 import { EndpointBar } from './endpoint-bar';
 import { RequestDetail } from './request-detail';
+import { ReplayDialog } from './replay-dialog';
 import { ResponseDialog } from './response-dialog';
 import { RequestList } from './request-list';
 import { DeletedState, ErrorState, ExpiredState, FullPageState, UnauthorizedState } from './states';
@@ -97,6 +98,7 @@ export function Dashboard({ binId }: { binId: string }) {
   const [detailRetry, setDetailRetry] = useState(0);
   const [confirm, setConfirm] = useState<'clear' | 'delete' | null>(null);
   const [responseOpen, setResponseOpen] = useState(false);
+  const [replayOpen, setReplayOpen] = useState(false);
   // `picking`: A is chosen, waiting for B. `viewing`: both chosen.
   const [compare, setCompare] = useState<
     { step: 'picking'; a: string } | { step: 'viewing'; a: string; b: string } | null
@@ -282,6 +284,7 @@ export function Dashboard({ binId }: { binId: string }) {
                     onToggleReveal={() => setReveal((v) => !v)}
                     onRetry={() => setDetailRetry((n) => n + 1)}
                     onCompare={() => setCompare({ step: 'picking', a: selectedId })}
+                    onReplay={() => setReplayOpen(true)}
                   />
                 )}
               </>
@@ -317,6 +320,13 @@ export function Dashboard({ binId }: { binId: string }) {
         onCancel={() => setConfirm(null)}
         onConfirm={() => runAction('delete')}
       />
+      {replayOpen && detail.status === 'ready' && (
+        <ReplayDialog
+          detail={detail.detail}
+          captureUrl={bin.captureUrl}
+          onClose={() => setReplayOpen(false)}
+        />
+      )}
       {responseOpen && (
         <ResponseDialog
           open
