@@ -414,25 +414,26 @@ Everything is an environment variable, validated at startup. The API refuses to 
 
 <br />
 
-| Variable                                            | Default                  | Purpose                                                                              |
-| --------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------ |
-| `PORT`, `HOST`                                      | `3001`, `0.0.0.0`        | API listen address                                                                   |
-| `DATABASE_URL`                                      | _(unset)_                | PostgreSQL URL. Required when `NODE_ENV=production`; unset means memory              |
-| `AUTO_MIGRATE`                                      | `true`                   | Apply migrations on startup                                                          |
-| `PUBLIC_BASE_URL`                                   | `http://localhost:3000`  | Dashboard origin; also the only origin allowed to call the management API            |
-| `API_BASE_URL`                                      | `http://localhost:3001`  | Origin used in capture URLs                                                          |
-| `NEXT_PUBLIC_API_BASE_URL`                          | `http://localhost:3001`  | Where the browser reaches the API (dashboard build-time setting)                     |
-| `CORS_ALLOWED_ORIGINS`                              | `PUBLIC_BASE_URL` origin | Comma-separated origins (`scheme://host[:port]`, no path); a bad value stops startup |
-| `DEFAULT_BIN_TTL_SECONDS`, `MAX_BIN_TTL_SECONDS`    | `86400`, `604800`        | Bin lifetime                                                                         |
-| `MAX_REQUESTS_PER_BIN`, `MAX_BIN_BYTES`             | `100`, `10485760`        | Retention per bin; oldest requests are dropped first                                 |
-| `MAX_REQUEST_BODY_BYTES`                            | `1048576`                | Larger bodies get `413` and are not stored                                           |
-| `REQUEST_TIMEOUT_SECONDS`                           | `60`                     | Time a sender has to deliver a complete request (`408` after that)                   |
-| `MAX_HEADER_BYTES`, `MAX_HEADER_COUNT`              | `16384`, `100`           | Header limits (`431`)                                                                |
-| `RATE_LIMIT_*`                                      | see `.env.example`       | Per-bin, per-IP, bin-creation and management limits; `429` + `Retry-After`           |
-| `TRUST_PROXY`                                       | `false`                  | Trust `X-Forwarded-For` (only behind a proxy you control)                            |
-| `SSE_MAX_BUFFERED_BYTES`                            | `1048576`                | A live-stream client that stops reading is dropped past this backlog                 |
-| `CLEANUP_INTERVAL_SECONDS`, `SSE_HEARTBEAT_SECONDS` | `300`, `20`              | Retention job and realtime keep-alive                                                |
-| `BIN_TOMBSTONE_SECONDS`                             | `86400`                  | How long expired or deleted bins keep answering `410` before they are purged         |
+| Variable                                            | Default                  | Purpose                                                                                       |
+| --------------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------- |
+| `PORT`, `HOST`                                      | `3001`, `0.0.0.0`        | API listen address                                                                            |
+| `DATABASE_URL`                                      | _(unset)_                | PostgreSQL URL. Required when `NODE_ENV=production`; unset means memory                       |
+| `AUTO_MIGRATE`                                      | `true`                   | Apply migrations on startup                                                                   |
+| `PUBLIC_BASE_URL`                                   | `http://localhost:3000`  | Dashboard origin; also the only origin allowed to call the management API                     |
+| `API_BASE_URL`                                      | `http://localhost:3001`  | Origin used in capture URLs                                                                   |
+| `NEXT_PUBLIC_API_BASE_URL`                          | `http://localhost:3001`  | Where the browser reaches the API (dashboard build-time setting)                              |
+| `CORS_ALLOWED_ORIGINS`                              | `PUBLIC_BASE_URL` origin | Comma-separated origins (`scheme://host[:port]`, no path); a bad value stops startup          |
+| `DEFAULT_BIN_TTL_SECONDS`, `MAX_BIN_TTL_SECONDS`    | `86400`, `604800`        | Bin lifetime                                                                                  |
+| `MAX_REQUESTS_PER_BIN`, `MAX_BIN_BYTES`             | `100`, `10485760`        | Retention per bin; oldest requests are dropped first                                          |
+| `MAX_REQUEST_BODY_BYTES`                            | `1048576`                | Larger bodies get `413` and are not stored                                                    |
+| `REQUEST_TIMEOUT_SECONDS`                           | `60`                     | Time a sender has to deliver a complete request (`408` after that)                            |
+| `MAX_HEADER_BYTES`, `MAX_HEADER_COUNT`              | `16384`, `100`           | Header limits (`431`)                                                                         |
+| `RATE_LIMIT_*`                                      | see `.env.example`       | Per-bin, per-IP, bin-creation and management limits; `429` + `Retry-After`                    |
+| `TRUST_PROXY`                                       | `false`                  | Trust `X-Forwarded-For` (only behind a proxy you control)                                     |
+| `EVENT_BUS`                                         | `auto`                   | `auto` links instances through PostgreSQL when there is one, `memory` keeps events in-process |
+| `SSE_MAX_BUFFERED_BYTES`                            | `1048576`                | A live-stream client that stops reading is dropped past this backlog                          |
+| `CLEANUP_INTERVAL_SECONDS`, `SSE_HEARTBEAT_SECONDS` | `300`, `20`              | Retention job and realtime keep-alive                                                         |
+| `BIN_TOMBSTONE_SECONDS`                             | `86400`                  | How long expired or deleted bins keep answering `410` before they are purged                  |
 
 Default rate limits (fixed 60 s windows, per API instance): 60 captures per bin, 300 captures per IP, 20 bin creations per IP, 600 management calls per IP. `/health` is never limited.
 
@@ -476,7 +477,12 @@ Not from the server, deliberately: that would turn the service into an outbound 
 <details>
 <summary><b>Can I run several API instances?</b></summary>
 
-The data lives in PostgreSQL so that works, but realtime events and rate limits are held in memory per instance. A shared event bus (for example PostgreSQL `LISTEN/NOTIFY`) is on the roadmap.
+Yes, as long as they share one PostgreSQL database.
+
+- **Realtime** works across instances: a request captured by one instance reaches dashboards and `requestbin listen` sessions held by any other. Instances tell each other through PostgreSQL `LISTEN/NOTIFY` (one extra connection each). Only a reference travels, so the size of the request does not matter. If that connection is lost, the instance closes its streams and clients reconnect and resynchronise. Set `EVENT_BUS=memory` to turn it off.
+- **Migrations** are safe to start together: instances queue on an advisory lock.
+- **Rate limits** are counted per instance, so the real ceiling is the configured limit times the number of instances. A shared counter would add a database write to every capture request, flood traffic included, so this is deliberate; set the limits with that in mind.
+- **Background cleanup** runs on every instance and is idempotent.
 
 </details>
 
