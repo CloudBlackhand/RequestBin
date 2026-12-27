@@ -1,6 +1,6 @@
 # 0003: Capture and management use two independent credentials
 
-Status: accepted
+Status: accepted. Accounts and workspaces were added later, as an option, by [0007](0007-accounts-workspaces-and-roles.md); the two credentials are unchanged.
 
 ## Context
 
@@ -25,5 +25,5 @@ send to servers or referrers. The page strips it from the address bar on load an
 - Leaking the database leaks token hashes, not usable tokens.
 - The capture route is public by design and must never grow read or management behavior — this
   constraint is written into `CONTRIBUTING.md`.
-- Rotating or revoking a management token means deleting the bin; there is no account system to
-  hang finer-grained recovery on, and none is planned for this scope.
+- Rotating or revoking a management token means deleting the bin; without accounts there is nothing to
+  hang finer-grained recovery on. With `AUTH_MODE` on, a workspace role is another way in (see 0007).

@@ -132,3 +132,28 @@ describe('limits configuration', () => {
     });
   });
 });
+
+describe('AUTH_MODE', () => {
+  it('defaults to off, so existing installs keep working without accounts', () => {
+    expect(loadConfig({}).AUTH_MODE).toBe('off');
+  });
+
+  it('accepts optional and required, and rejects anything else', () => {
+    expect(loadConfig({ AUTH_MODE: 'optional' }).AUTH_MODE).toBe('optional');
+    expect(loadConfig({ AUTH_MODE: 'required' }).AUTH_MODE).toBe('required');
+    expect(() => loadConfig({ AUTH_MODE: 'on' })).toThrow(/AUTH_MODE/);
+  });
+
+  it('needs a database in production, where accounts must survive a restart', () => {
+    expect(() => loadConfig({ NODE_ENV: 'production', AUTH_MODE: 'optional' })).toThrow(
+      /DATABASE_URL/,
+    );
+    expect(
+      loadConfig({
+        NODE_ENV: 'production',
+        AUTH_MODE: 'required',
+        DATABASE_URL: 'postgresql://u:p@db:5432/rb',
+      }).AUTH_MODE,
+    ).toBe('required');
+  });
+});
