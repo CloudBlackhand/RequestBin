@@ -23,6 +23,9 @@ const RULES: Record<string, { need: Need; url: string; body?: object; stream?: b
   'GET /api/v1/bins/:binId/requests/:requestId': { need: 'read', url: '/requests/req_x' },
   'GET /api/v1/bins/:binId/search': { need: 'read', url: '/search?q=x' },
   'GET /api/v1/bins/:binId/events': { need: 'read', url: '/events', stream: true },
+  'POST /api/v1/bins/:binId/shares': { need: 'write', url: '/shares', body: {} },
+  'GET /api/v1/bins/:binId/shares': { need: 'write', url: '/shares' },
+  'DELETE /api/v1/bins/:binId/shares/:shareId': { need: 'write', url: '/shares/shr_x' },
 };
 
 const ROLES: WorkspaceRole[] = ['owner', 'admin', 'member', 'viewer'];
@@ -235,8 +238,11 @@ describe('bin routes', () => {
           const { bin } = await fixture();
           const res = await call(method, path(bin.id), tokens[role], rule.body);
           if (allowed) {
-            expect([200, 204, 404], `${role}: ${res.body}`).toContain(res.statusCode);
-            if (res.statusCode === 404) expect(res.json().error.code).toBe('REQUEST_NOT_FOUND');
+            expect([200, 201, 204, 404], `${role}: ${res.body}`).toContain(res.statusCode);
+            if (res.statusCode === 404) {
+              // The fixture ids point at nothing, so routes answer their own not-found shape.
+              expect(['REQUEST_NOT_FOUND', 'SHARE_NOT_FOUND']).toContain(res.json().error.code);
+            }
           } else {
             expect(res.statusCode).toBe(403);
             expect(res.json().error.code).toBe('FORBIDDEN');
@@ -271,7 +277,7 @@ describe('bin routes', () => {
           });
           const res = await call(method, path(bin.id), made.json().token, rule.body);
           if (allowed) {
-            expect([200, 204, 404], `${keyRole} key: ${res.body}`).toContain(res.statusCode);
+            expect([200, 201, 204, 404], `${keyRole} key: ${res.body}`).toContain(res.statusCode);
           } else {
             expect(res.statusCode).toBe(403);
             expect((await ctx.store.getBin(bin.id))?.deletedAt).toBeNull();
@@ -309,7 +315,7 @@ describe('bin routes', () => {
         // Once revoked, the same key is just a bad credential, on the very next call.
         if (!rule.stream) {
           const before = await call(method, path(bin.id), key, rule.body);
-          expect([200, 204, 403, 404]).toContain(before.statusCode);
+          expect([200, 201, 204, 403, 404]).toContain(before.statusCode);
         }
         await call(
           'DELETE',

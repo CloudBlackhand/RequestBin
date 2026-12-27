@@ -74,4 +74,22 @@ export interface BinStore {
    * they are, with their requests. Returns the ids, so live ones can announce their end.
    */
   purgeWorkspaceBinsBefore(workspaceId: string, cutoff: Date): Promise<string[]>;
+
+  createShare(share: BinShareRecord): Promise<void>;
+  /** Resolves a presented share token, however stale: the caller decides what expired means. */
+  getShareByTokenHash(tokenHash: string): Promise<BinShareRecord | null>;
+  /** Every share of the bin, newest first, revoked ones included: owners see what exists. */
+  listShares(binId: string): Promise<BinShareRecord[]>;
+  /** Revokes a share of that bin. False when it does not exist there or is already revoked. */
+  revokeShare(binId: string, shareId: string, now: Date): Promise<boolean>;
+}
+
+export interface BinShareRecord {
+  id: string;
+  binId: string;
+  tokenHash: string;
+  createdBy: string | null;
+  createdAt: Date;
+  expiresAt: Date;
+  revokedAt: Date | null;
 }

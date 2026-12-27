@@ -2,6 +2,7 @@ import type { BinResponse } from '@requestbin/shared';
 import {
   BinGoneError,
   type BinRecord,
+  type BinShareRecord,
   type BinStore,
   type CapturedRequestRecord,
   type RequestPage,
@@ -11,6 +12,13 @@ import {
 export class InMemoryStore implements BinStore {
   private bins = new Map<string, BinRecord>();
   private requests = new Map<string, CapturedRequestRecord[]>();
+  private shares = new Map<string, BinShareRecord>();
+
+  private dropBin(id: string) {
+    this.bins.delete(id);
+    this.requests.delete(id);
+    for (const [shareId, share] of this.shares) if (share.binId === id) this.shares.delete(shareId);
+  }
 
   async createBin(bin: BinRecord) {
     this.bins.set(bin.id, { ...bin });
@@ -70,10 +78,7 @@ export class InMemoryStore implements BinStore {
     const ids = [...this.bins.values()]
       .filter((b) => b.workspaceId === workspaceId && b.createdAt < cutoff)
       .map((b) => b.id);
-    for (const id of ids) {
-      this.bins.delete(id);
-      this.requests.delete(id);
-    }
+    for (const id of ids) this.dropBin(id);
     return ids;
   }
 
@@ -81,10 +86,7 @@ export class InMemoryStore implements BinStore {
     const ids = [...this.bins.values()]
       .filter((b) => b.workspaceId === workspaceId)
       .map((b) => b.id);
-    for (const id of ids) {
-      this.bins.delete(id);
-      this.requests.delete(id);
-    }
+    for (const id of ids) this.dropBin(id);
     return ids;
   }
 
@@ -106,11 +108,38 @@ export class InMemoryStore implements BinStore {
     let removed = 0;
     for (const [id, bin] of this.bins) {
       if (bin.expiresAt <= cutoff || (bin.deletedAt && bin.deletedAt <= cutoff)) {
-        this.bins.delete(id);
-        this.requests.delete(id);
+        this.dropBin(id);
         removed++;
       }
     }
     return removed;
+  }
+
+  async createShare(share: BinShareRecord) {
+    for (const existing of this.shares.values()) {
+      if (existing.tokenHash === share.tokenHash) throw new Error('share token hash in use');
+    }
+    this.shares.set(share.id, { ...share });
+  }
+
+  async getShareByTokenHash(tokenHash: string) {
+    for (const share of this.shares.values()) {
+      if (share.tokenHash === tokenHash) return { ...share };
+    }
+    return null;
+  }
+
+  async listShares(binId: string) {
+    return [...this.shares.values()]
+      .filter((s) => s.binId === binId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      .map((s) => ({ ...s }));
+  }
+
+  async revokeShare(binId: string, shareId: string, now: Date) {
+    const share = this.shares.get(shareId);
+    if (!share || share.binId !== binId || share.revokedAt) return false;
+    share.revokedAt = now;
+    return true;
   }
 }

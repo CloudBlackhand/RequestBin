@@ -13,6 +13,8 @@ const PASSWORD = 'correct horse battery staple';
 interface Rule {
   min: WorkspaceRole;
   body?: object;
+  /** Query string, for routes that need one to accept the call. */
+  query?: string;
   /** The route's own ids, filled from the fixture. */
   ids?: (f: Fixture) => Record<string, string>;
 }
@@ -30,6 +32,7 @@ const RULES: Record<string, Rule> = {
   'DELETE /api/v1/workspaces/:workspaceId': { min: 'owner' },
   'GET /api/v1/workspaces/:workspaceId/bins': { min: 'viewer' },
   'GET /api/v1/workspaces/:workspaceId/audit': { min: 'admin' },
+  'GET /api/v1/workspaces/:workspaceId/search': { min: 'viewer', query: 'q=x' },
   'GET /api/v1/workspaces/:workspaceId/members': { min: 'viewer' },
   'PATCH /api/v1/workspaces/:workspaceId/members/:userId': {
     min: 'admin',
@@ -146,7 +149,8 @@ afterEach(() => ctx.app.close());
 
 const fill = (url: string, f: Fixture, rule: Rule) => {
   const ids: Record<string, string> = { workspaceId: f.workspaceId, ...rule.ids?.(f) };
-  return url.replace(/:(\w+)/g, (_m, key: string) => ids[key] ?? `:${key}`);
+  const filled = url.replace(/:(\w+)/g, (_m, key: string) => ids[key] ?? `:${key}`);
+  return rule.query ? `${filled}?${rule.query}` : filled;
 };
 
 async function workspaceRoutes() {

@@ -14,6 +14,7 @@ import type { EventBus } from '../realtime/events';
 import type { RequestQueryService } from '../requests/request-query-service';
 import type { BinStore } from '../storage/types';
 import type { BinAccess, BinService, Need } from './bin-service';
+import { createShare, MAX_SHARE_TTL_SECONDS, revokeShare, shareView } from './shares';
 
 export interface BinRoutesOptions {
   bins: BinService;
@@ -28,6 +29,12 @@ export interface BinRoutesOptions {
 /** A 64 KB body can grow up to six times when every byte is JSON-escaped. */
 const RESPONSE_BODY_LIMIT_BYTES = 512 * 1024;
 
+const createShareSchema = z.object({
+  ttlSeconds: z.number().int().min(60).max(MAX_SHARE_TTL_SECONDS).optional(),
+});
+
+type ShareParams = { Params: { binId: string; shareId: string } };
+
 type BinParams = { Params: { binId: string } };
 type RequestParams = { Params: { binId: string; requestId: string } };
 
@@ -39,7 +46,7 @@ const detailQuerySchema = z.object({
 });
 
 export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
-  const { bins, queries, store, bus, access } = opts;
+  const { bins, queries, store, bus, access, config } = opts;
   const authorize = (req: FastifyRequest<BinParams>, need: Need) =>
     bins.authorize(req.params.binId, req.headers.authorization, need);
 
@@ -152,5 +159,40 @@ export async function binRoutes(app: FastifyInstance, opts: BinRoutesOptions) {
     const { bin } = await authorize(req, 'read');
     const { redact } = detailQuerySchema.parse(req.query);
     return queries.detail(bin.id, req.params.requestId, redact);
+  });
+
+  // Shares are a write-level decision: they expose the bin's content to whoever holds the link.
+  app.post<BinParams>('/api/v1/bins/:binId/shares', async (req, reply) => {
+    const { bin, actor } = await authorize(req, 'write');
+    const { ttlSeconds } = createShareSchema.parse(req.body ?? {});
+    const share = await createShare(
+      store,
+      access?.team ?? null,
+      config,
+      bins.now(),
+      bin,
+      actor.type === 'token' ? null : actor,
+      ttlSeconds,
+    );
+    return reply.code(201).send(share);
+  });
+
+  app.get<BinParams>('/api/v1/bins/:binId/shares', async (req) => {
+    const { bin } = await authorize(req, 'write');
+    const items = (await store.listShares(bin.id)).map((share) => shareView(config, share, null));
+    return { items };
+  });
+
+  app.delete<ShareParams>('/api/v1/bins/:binId/shares/:shareId', async (req, reply) => {
+    const { bin, actor } = await authorize(req, 'write');
+    await revokeShare(
+      store,
+      access?.team ?? null,
+      bins.now(),
+      bin,
+      actor.type === 'token' ? null : actor,
+      req.params.shareId,
+    );
+    return reply.code(204).send();
   });
 }

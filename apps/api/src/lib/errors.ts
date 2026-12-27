@@ -25,6 +25,8 @@ export const errors = {
     new AppError(404, 'INVITE_INVALID', 'This invitation is not valid. Ask for a new one.'),
   apiKeyInvalid: () =>
     new AppError(404, 'API_KEY_INVALID', 'This API key does not exist or is already revoked.'),
+  shareInvalid: () =>
+    new AppError(404, 'SHARE_NOT_FOUND', 'This share link does not exist or is no longer valid.'),
   lastOwner: () =>
     new AppError(
       409,

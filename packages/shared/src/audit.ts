@@ -12,6 +12,8 @@ export const AUDIT_ACTIONS = [
   'bin-cleared',
   'bin-deleted',
   'retention-changed',
+  'share-created',
+  'share-revoked',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

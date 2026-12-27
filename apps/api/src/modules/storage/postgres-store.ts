@@ -2,10 +2,11 @@ import type { BinResponse } from '@requestbin/shared';
 import { and, count, desc, eq, isNull, lt, lte, notInArray, or, sql } from 'drizzle-orm';
 import type { PgDatabase, PgQueryResultHKT } from 'drizzle-orm/pg-core';
 import type * as schema from '../../db/schema';
-import { bins, capturedRequests } from '../../db/schema';
+import { binShares, bins, capturedRequests } from '../../db/schema';
 import {
   BinGoneError,
   type BinRecord,
+  type BinShareRecord,
   type BinStore,
   type CapturedRequestRecord,
   type RequestPage,
@@ -174,6 +175,34 @@ export class PostgresStore implements BinStore {
       .where(eq(bins.workspaceId, workspaceId))
       .returning({ id: bins.id });
     return rows.map((r) => r.id);
+  }
+
+  async createShare(share: BinShareRecord) {
+    await this.db.insert(binShares).values(share);
+  }
+
+  async getShareByTokenHash(tokenHash: string) {
+    const [row] = await this.db.select().from(binShares).where(eq(binShares.tokenHash, tokenHash));
+    return row ?? null;
+  }
+
+  async listShares(binId: string) {
+    return this.db
+      .select()
+      .from(binShares)
+      .where(eq(binShares.binId, binId))
+      .orderBy(desc(binShares.createdAt), desc(binShares.id));
+  }
+
+  async revokeShare(binId: string, shareId: string, now: Date) {
+    const rows = await this.db
+      .update(binShares)
+      .set({ revokedAt: now })
+      .where(
+        and(eq(binShares.id, shareId), eq(binShares.binId, binId), isNull(binShares.revokedAt)),
+      )
+      .returning({ id: binShares.id });
+    return rows.length > 0;
   }
 
   async getRequest(binId: string, requestId: string) {

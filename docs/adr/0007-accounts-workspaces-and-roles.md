@@ -62,8 +62,22 @@ opens an anonymous bin, and a test walks every bin route against every role to p
 record, never from the request. Unknown, foreign and forbidden answer the same 404/401 shape used
 today so ids cannot be probed.
 
+**Search can span a workspace.** Viewers can already search inside one bin; a workspace search
+runs the same matcher over every bin of the workspace and says which bin each hit came from. It
+inherits the same rule: credential header values and binary bodies are never searched.
+
+**A bin can be shared read-only with someone outside.** A share is a random link, stored hashed,
+that expires (seven days by default, thirty at most) and can be revoked — so unlike the management
+token it is a capability that can be taken back, and its creation and revocation are audited in
+workspace bins. Whoever can write the bin (a member, or the management token of an anonymous bin)
+creates and revokes its shares. The link only ever reads: bin metadata and requests, always with
+credentials redacted, because the shape of a webhook is what you share — not your secrets. A share
+dies with its bin. This narrows the rule that workspace bins have no capability token: the share is
+one, but a bounded, revocable, expiring and audited one, which is exactly what the management token
+is not.
+
 **An audit log records who did what**: sign-ins, member and role changes, invites, key creation and
-revocation, bin creation, clearing and deletion, retention changes. It stores the actor, the action,
+revocation, bin creation, clearing and deletion, retention changes, share creation and revocation. It stores the actor, the action,
 the target and the time, never request bodies or secrets. Admins read it; a workspace's retention
 setting also limits how long its bins and audit entries are kept.
 

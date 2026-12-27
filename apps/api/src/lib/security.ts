@@ -26,6 +26,12 @@ export const generateApiKeyToken = (): string =>
 
 export const generateAuditEntryId = (): string => `aud_${randomBytes(12).toString('base64url')}`;
 
+export const generateShareId = (): string => `shr_${randomBytes(12).toString('base64url')}`;
+
+/** The secret half of a share link. Only its hash is stored. */
+export const generateShareToken = (): string =>
+  `rbsh_${randomBytes(TOKEN_BYTES).toString('base64url')}`;
+
 export const generateSessionId = (): string => `ses_${randomBytes(12).toString('base64url')}`;
 
 export const generateSessionToken = (): string =>
