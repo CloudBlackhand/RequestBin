@@ -71,6 +71,13 @@ const schema = z
     DATABASE_URL: z.string().url().optional(),
     /** `off`: no accounts. `optional`: accounts next to anonymous bins. `required`: only signed-in callers create bins. */
     AUTH_MODE: z.enum(['off', 'optional', 'required']).default('off'),
+    /** scrypt cost as a power of two. Each step doubles the time and memory a sign-in takes. */
+    PASSWORD_SCRYPT_LOG_N: z.coerce.number().int().min(10).max(20).default(15),
+    SESSION_TTL_SECONDS: z.coerce.number().int().min(60).default(604_800),
+    /** Sign-in and sign-up attempts per address in one window. */
+    RATE_LIMIT_AUTH_MAX: z.coerce.number().int().min(1).default(20),
+    /** Sign-in attempts per account in one window, wherever they come from. */
+    RATE_LIMIT_LOGIN_ACCOUNT_MAX: z.coerce.number().int().min(1).default(10),
     /** How API instances tell each other about new requests. `auto` uses PostgreSQL when there is one. */
     EVENT_BUS: z.enum(['auto', 'memory', 'postgres']).default('auto'),
     AUTO_MIGRATE: z

@@ -8,6 +8,13 @@ export const generateBinId = (): string => `bin_${randomBytes(BIN_ID_BYTES).toSt
 export const generateManagementToken = (): string =>
   `mgt_${randomBytes(TOKEN_BYTES).toString('base64url')}`;
 
+export const generateUserId = (): string => `usr_${randomBytes(12).toString('base64url')}`;
+
+export const generateSessionId = (): string => `ses_${randomBytes(12).toString('base64url')}`;
+
+export const generateSessionToken = (): string =>
+  `rbs_${randomBytes(TOKEN_BYTES).toString('base64url')}`;
+
 export const hashToken = (token: string): string =>
   createHash('sha256').update(token).digest('hex');
 

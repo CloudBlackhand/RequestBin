@@ -28,6 +28,8 @@ export interface SessionRecord {
 export interface TeamStore {
   /** Rejects with EmailTakenError when the e-mail is in use, in any letter case. */
   createUser(user: UserRecord): Promise<void>;
+  /** Creates the user only when there are no users yet, atomically. Returns whether it did. */
+  createFirstUser(user: UserRecord): Promise<boolean>;
   getUserById(id: string): Promise<UserRecord | null>;
   getUserByEmail(email: string): Promise<UserRecord | null>;
   countUsers(): Promise<number>;
