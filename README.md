@@ -4,8 +4,8 @@
 
 <br />
 
-**Open-source HTTP request inspector for debugging webhooks and API integrations.**
-Create a temporary endpoint, point anything at it, and watch the requests arrive live.
+**Your local-first webhook development environment.**
+Create a temporary endpoint, point anything at it, watch the requests arrive live, compare two deliveries, and replay one against your own app.
 
 <br />
 
@@ -14,10 +14,12 @@ Create a temporary endpoint, point anything at it, and watch the requests arrive
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?style=flat-square)](#tech-stack)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-ready-336791?style=flat-square)](#tech-stack)
 [![Self-hostable](https://img.shields.io/badge/self--hostable-docker%20compose-0b1220?style=flat-square)](#quick-start)
-[![Status](https://img.shields.io/badge/status-v0.1-fbbf24?style=flat-square)](#roadmap)
+[![CI](https://img.shields.io/github/actions/workflow/status/CloudBlackhand/RequestBin/ci.yml?branch=main&style=flat-square&label=CI)](https://github.com/CloudBlackhand/RequestBin/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/CloudBlackhand/RequestBin?style=flat-square&color=fbbf24)](https://github.com/CloudBlackhand/RequestBin/releases)
 
 [Quick start](#quick-start) ·
 [How it works](#how-it-works) ·
+[Command line](#command-line) ·
 [Recipes](#recipes) ·
 [API](#api-at-a-glance) ·
 [Security](#security-and-privacy) ·
@@ -29,8 +31,23 @@ Create a temporary endpoint, point anything at it, and watch the requests arrive
 <br />
 
 <p align="center">
-  <img src="docs/screenshots/dashboard.png" alt="RequestBin dashboard: request list on the left, request detail on the right" width="100%" />
+  <img src="docs/screenshots/demo.gif" alt="Demo: create a bin, receive a Stripe webhook live, compare two deliveries, edit a request and copy it as curl" width="100%" />
 </p>
+
+## Try it
+
+```bash
+git clone https://github.com/CloudBlackhand/RequestBin.git requestbin && cd requestbin
+docker compose up --build        # dashboard on :3000, API and capture URLs on :3001
+```
+
+Open <http://localhost:3000>, click **Create a bin**, then send it something:
+
+```bash
+curl -X POST "<your capture URL>/hello?from=readme" -H 'content-type: application/json' -d '{"it":"works"}'
+```
+
+No Docker? `pnpm install && pnpm dev` runs the same thing with an in-memory store. See [Quick start](#quick-start) for prebuilt images and configuration.
 
 ## Why
 
@@ -62,16 +79,21 @@ RequestBin is that place, and it is small enough to read in an afternoon.
 | **Realtime**     | SSE stream with automatic reconnect. **Pause** buffers new arrivals and tells you how many are waiting.                                                                                                                                                                                                                     |
 | **Workflow**     | Search by method, path, headers or body text, group by day, copy the URL, a ready-made `curl`, headers or body, any captured request as a `curl` command to replay it yourself, edit one and copy it as `curl`, or export one request or the whole bin as JSON or HAR. Clear history or delete the bin (with confirmation). |
 | **Compare**      | Pick two requests and see what changed: summary, query, headers and body (JSON by path, text by line, multipart by part). Redacted values stay marked until revealed.                                                                                                                                                       |
+| **Command line** | `requestbin listen --forward` delivers each request to your local app as it arrives; `inspect`, `replay` and `export` work from the terminal too. Nothing is sent from the server, so `localhost` targets work. See [Command line](#command-line).                                                                          |
 | **Mock replies** | Make a bin answer with any status, headers, body and delay (up to 10 s) from the dashboard or the API. Replies are sandboxed, so an HTML body cannot run scripts.                                                                                                                                                           |
 | **Lifecycle**    | TTL from 1 minute to 7 days (default 24 h). Expiry shown in the dashboard. Expired and deleted bins stop accepting requests and are purged by a background job.                                                                                                                                                             |
 | **Safety**       | Sensitive headers masked until you reveal them. Content rendered as text only, behind a CSP. Rate limits, body/header/count/bytes limits. Secrets never logged.                                                                                                                                                             |
 | **Self-hosting** | PostgreSQL with auto-applied migrations (or in-memory for a quick try). Docker Compose. OpenAPI document kept in sync with the routes by a test.                                                                                                                                                                            |
 | **Dashboard UX** | Light and dark themes, responsive layout (list first on phones), empty, loading, error, expired, deleted and no-access states, recent bins on the home page.                                                                                                                                                                |
 
-<details>
-<summary><b>More screenshots</b> (dark theme, home page)</summary>
+<details open>
+<summary><b>Screenshots</b> (dark theme, comparing two requests, home page)</summary>
 
 <br />
+
+![Dashboard, light theme](docs/screenshots/dashboard.png)
+
+![Comparing two deliveries of the same webhook](docs/screenshots/compare.png)
 
 ![Dashboard, dark theme](docs/screenshots/dashboard-dark.png)
 
@@ -159,7 +181,7 @@ pnpm dev                 # API on :3001, dashboard on :3000
 
 To use PostgreSQL, uncomment `DATABASE_URL` in `.env`. Migrations are applied on startup, or run `pnpm --filter @requestbin/api db:migrate`.
 
-## Try it in 60 seconds
+## The API in 60 seconds
 
 ```bash
 # 1. Create a bin (no dashboard needed)
