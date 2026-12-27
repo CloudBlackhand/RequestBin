@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+export * from './audit';
 export * from './export';
 export * from './replay';
 export * from './roles';

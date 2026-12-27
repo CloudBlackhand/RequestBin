@@ -221,15 +221,15 @@ paths:
         '429': { $ref: '#/components/responses/RateLimited' }
     patch:
       tags: [Workspaces]
-      summary: Rename a workspace
-      operationId: renameWorkspace
-      description: 'Needs the role admin or higher.'
+      summary: Update a workspace
+      operationId: updateWorkspace
+      description: 'Needs the role admin or higher. Renames and sets the retention cap.'
       security: [{ session: [] }]
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/WorkspaceInput' }
+            schema: { $ref: '#/components/schemas/WorkspaceUpdate' }
       responses:
         '200':
           description: Done.
@@ -249,6 +249,40 @@ paths:
       security: [{ session: [] }]
       responses:
         '204': { description: Done }
+        '401': { $ref: '#/components/responses/SignInRequired' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/WorkspaceNotFound' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /api/v1/workspaces/{workspaceId}/audit:
+    parameters:
+      - $ref: '#/components/parameters/WorkspaceId'
+    get:
+      tags: [Workspaces]
+      summary: Read the audit log
+      operationId: listAuditEntries
+      description: 'Needs the role admin or higher. Newest first. Entries never carry secrets.'
+      security: [{ session: [] }]
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                {
+                  type: object,
+                  required: [items],
+                  properties:
+                    {
+                      items: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } },
+                    },
+                }
         '401': { $ref: '#/components/responses/SignInRequired' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/WorkspaceNotFound' }
@@ -913,12 +947,54 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 80 }
+    WorkspaceUpdate:
+      type: object
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        retentionSeconds:
+          type: integer
+          nullable: true
+          minimum: 3600
+          maximum: 315360000
+          description: 'Hard cap on how long bins and audit entries are kept. Null lifts the cap.'
+    AuditEntry:
+      type: object
+      required:
+        [id, actorType, actorId, actorLabel, action, targetType, targetId, targetLabel, details, createdAt]
+      properties:
+        id: { type: string }
+        actorType: { type: string, enum: [user, key] }
+        actorId: { type: string }
+        actorLabel: { type: string }
+        action:
+          type: string
+          enum:
+            [
+              sign-in,
+              invite-created,
+              invite-revoked,
+              invite-accepted,
+              member-role-changed,
+              member-removed,
+              key-created,
+              key-revoked,
+              bin-created,
+              bin-cleared,
+              bin-deleted,
+              retention-changed,
+            ]
+        targetType: { type: string, nullable: true }
+        targetId: { type: string, nullable: true }
+        targetLabel: { type: string, nullable: true }
+        details: { type: object, nullable: true }
+        createdAt: { type: string, format: date-time }
     WorkspaceView:
       type: object
-      required: [id, name, createdAt, role]
+      required: [id, name, retentionSeconds, createdAt, role]
       properties:
         id: { type: string }
         name: { type: string }
+        retentionSeconds: { type: integer, nullable: true }
         createdAt: { type: string, format: date-time }
         role: { $ref: '#/components/schemas/WorkspaceRole' }
     WorkspaceBin:

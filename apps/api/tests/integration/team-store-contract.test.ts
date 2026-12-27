@@ -20,7 +20,12 @@ const user = (id: string, email: string, over: Partial<UserRecord> = {}): UserRe
   ...over,
 });
 
-const ws = (id: string): WorkspaceRecord => ({ id, name: `Workspace ${id}`, createdAt: T0 });
+const ws = (id: string): WorkspaceRecord => ({
+  id,
+  name: `Workspace ${id}`,
+  retentionSeconds: null,
+  createdAt: T0,
+});
 
 const session = (id: string, userId: string, over: Partial<SessionRecord> = {}): SessionRecord => ({
   id,

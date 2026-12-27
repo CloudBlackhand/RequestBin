@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   EmailTakenError,
   type ApiKeyRecord,
+  type AuditEntryRecord,
   type InviteRecord,
   type TeamStore,
   type UserRecord,
@@ -23,6 +24,7 @@ const user = (id: string, email = `${id}@example.com`): UserRecord => ({
 const workspace = (id: string, name = `Workspace ${id}`): WorkspaceRecord => ({
   id,
   name,
+  retentionSeconds: null,
   createdAt: T0,
 });
 
@@ -59,6 +61,25 @@ const apiKey = (
   createdAt: T0,
   expiresAt: null,
   revokedAt: null,
+  ...over,
+});
+
+const auditEntry = (
+  id: string,
+  workspaceId: string,
+  over: Partial<AuditEntryRecord> = {},
+): AuditEntryRecord => ({
+  id,
+  workspaceId,
+  actorType: 'user',
+  actorId: 'usr_a',
+  actorLabel: 'usr_a@example.com',
+  action: 'sign-in',
+  targetType: null,
+  targetId: null,
+  targetLabel: null,
+  details: null,
+  createdAt: T0,
   ...over,
 });
 
@@ -309,6 +330,74 @@ describe.each(availableStoreKinds())('TeamStore contract: workspaces (%s)', (kin
       await store.deleteWorkspace('wsp_1');
       expect(await store.getApiKeyByTokenHash(apiKey('key_1', 'wsp_1').tokenHash)).toBeNull();
       expect(await store.getApiKeyByTokenHash(apiKey('key_2', 'wsp_2').tokenHash)).not.toBeNull();
+    });
+  });
+
+  describe('audit entries', () => {
+    beforeEach(async () => {
+      await store.createWorkspace(workspace('wsp_1'), 'usr_a');
+      await store.createWorkspace(workspace('wsp_2'), 'usr_b');
+    });
+
+    it('round-trips entries exactly, newest first, per workspace', async () => {
+      await store.createAuditEntries([
+        auditEntry('aud_old', 'wsp_1', { createdAt: later(1) }),
+        auditEntry('aud_new', 'wsp_1', { createdAt: later(2) }),
+        auditEntry('aud_other', 'wsp_2'),
+      ]);
+      const entries = await store.listAuditEntries('wsp_1', { limit: 50, offset: 0 });
+      expect(entries.map((e) => e.id)).toEqual(['aud_new', 'aud_old']);
+      expect(entries[1]).toEqual(auditEntry('aud_old', 'wsp_1', { createdAt: later(1) }));
+      expect(await store.listAuditEntries('wsp_none', { limit: 50, offset: 0 })).toEqual([]);
+    });
+
+    it('pages without repeating or skipping', async () => {
+      const batch = [];
+      for (let i = 0; i < 5; i++) batch.push(auditEntry(`aud_${i}`, 'wsp_1', { createdAt: later(i) }));
+      await store.createAuditEntries(batch);
+      const first = await store.listAuditEntries('wsp_1', { limit: 2, offset: 0 });
+      const rest = await store.listAuditEntries('wsp_1', { limit: 10, offset: 2 });
+      expect(first.map((e) => e.id)).toEqual(['aud_4', 'aud_3']);
+      expect(rest.map((e) => e.id)).toEqual(['aud_2', 'aud_1', 'aud_0']);
+    });
+
+    it('purges entries before a cutoff, of one workspace only', async () => {
+      await store.createAuditEntries([
+        auditEntry('aud_old', 'wsp_1', { createdAt: later(1) }),
+        auditEntry('aud_new', 'wsp_1', { createdAt: later(100) }),
+        auditEntry('aud_other', 'wsp_2', { createdAt: later(1) }),
+      ]);
+      expect(await store.deleteAuditEntriesBefore('wsp_1', later(50))).toBe(1);
+      expect((await store.listAuditEntries('wsp_1', { limit: 50, offset: 0 })).map((e) => e.id)).toEqual(['aud_new']);
+      expect((await store.listAuditEntries('wsp_2', { limit: 50, offset: 0 })).map((e) => e.id)).toEqual(['aud_other']);
+    });
+
+    it('goes with the workspace when it is deleted', async () => {
+      await store.createAuditEntries([auditEntry('aud_1', 'wsp_1')]);
+      await store.deleteWorkspace('wsp_1');
+      expect(await store.listAuditEntries('wsp_1', { limit: 50, offset: 0 })).toEqual([]);
+    });
+  });
+
+  describe('retention policies', () => {
+    it('starts with none, sets, changes and clears, and lists only workspaces that have one', async () => {
+      await store.createWorkspace(workspace('wsp_1'), 'usr_a');
+      await store.createWorkspace(workspace('wsp_2'), 'usr_b');
+      expect((await store.getWorkspace('wsp_1'))?.retentionSeconds).toBeNull();
+      expect(await store.listRetentionPolicies()).toEqual([]);
+
+      await store.setWorkspaceRetention('wsp_1', 86_400);
+      expect((await store.getWorkspace('wsp_1'))?.retentionSeconds).toBe(86_400);
+      expect(await store.listRetentionPolicies()).toEqual([
+        { workspaceId: 'wsp_1', retentionSeconds: 86_400 },
+      ]);
+
+      await store.setWorkspaceRetention('wsp_1', 3600);
+      expect(await store.listRetentionPolicies()).toEqual([
+        { workspaceId: 'wsp_1', retentionSeconds: 3600 },
+      ]);
+      await store.setWorkspaceRetention('wsp_1', null);
+      expect(await store.listRetentionPolicies()).toEqual([]);
     });
   });
 });

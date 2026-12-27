@@ -17,7 +17,16 @@ const role = z.enum(WORKSPACE_ROLES);
 const token = z.string().min(1).max(200);
 
 const createSchema = z.object({ name });
-const renameSchema = z.object({ name });
+const renameSchema = z.object({
+  name: name.optional(),
+  retentionSeconds: z
+    .number()
+    .int()
+    .min(3600)
+    .max(10 * 365 * 86_400)
+    .nullable()
+    .optional(),
+});
 const roleSchema = z.object({ role });
 const inviteSchema = z.object({
   role,
@@ -84,8 +93,20 @@ export async function workspaceRoutes(app: FastifyInstance, opts: WorkspaceRoute
 
   app.patch<WorkspaceParams>('/api/v1/workspaces/:workspaceId', async (req) => {
     const user = await who(req.headers.authorization);
-    const { name: workspaceName } = renameSchema.parse(req.body);
-    return workspaces.rename(user, req.params.workspaceId, workspaceName);
+    const { name: workspaceName, retentionSeconds } = renameSchema.parse(req.body);
+    if (workspaceName !== undefined) {
+      await workspaces.rename(user, req.params.workspaceId, workspaceName);
+    }
+    if (retentionSeconds !== undefined) {
+      await workspaces.setRetention(user, req.params.workspaceId, retentionSeconds);
+    }
+    return workspaces.get(user, req.params.workspaceId);
+  });
+
+  app.get<WorkspaceParams>('/api/v1/workspaces/:workspaceId/audit', async (req) => {
+    const user = await who(req.headers.authorization);
+    const { limit, offset } = listBinsQuerySchema.parse(req.query);
+    return { items: await workspaces.auditLog(user, req.params.workspaceId, { limit, offset }) };
   });
 
   app.delete<WorkspaceParams>('/api/v1/workspaces/:workspaceId', async (req, reply) => {

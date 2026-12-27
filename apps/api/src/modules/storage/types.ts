@@ -69,4 +69,9 @@ export interface BinStore {
   ): Promise<BinRecord[]>;
   /** Removes the workspace's bins and their requests for good. Returns the ids that went. */
   deleteWorkspaceBins(workspaceId: string): Promise<string[]>;
+  /**
+   * Retention enforcement: removes the workspace's bins created before the cutoff, however alive
+   * they are, with their requests. Returns the ids, so live ones can announce their end.
+   */
+  purgeWorkspaceBinsBefore(workspaceId: string, cutoff: Date): Promise<string[]>;
 }

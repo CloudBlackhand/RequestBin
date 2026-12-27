@@ -160,6 +160,14 @@ export class PostgresStore implements BinStore {
       .offset(offset);
   }
 
+  async purgeWorkspaceBinsBefore(workspaceId: string, cutoff: Date) {
+    const rows = await this.db
+      .delete(bins)
+      .where(and(eq(bins.workspaceId, workspaceId), lt(bins.createdAt, cutoff)))
+      .returning({ id: bins.id });
+    return rows.map((r) => r.id);
+  }
+
   async deleteWorkspaceBins(workspaceId: string) {
     const rows = await this.db
       .delete(bins)

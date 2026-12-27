@@ -1,4 +1,4 @@
-import type { BinResponse } from '@requestbin/shared';
+import type { AuditAction, BinResponse } from '@requestbin/shared';
 import { sql } from 'drizzle-orm';
 import type { WorkspaceRole } from '@requestbin/shared';
 import {
@@ -89,9 +89,30 @@ export const sessions = pgTable(
   ],
 );
 
+export const auditEntries = pgTable(
+  'audit_entries',
+  {
+    id: text('id').primaryKey(),
+    workspaceId: text('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    actorType: text('actor_type').$type<'user' | 'key'>().notNull(),
+    actorId: text('actor_id').notNull(),
+    actorLabel: text('actor_label').notNull(),
+    action: text('action').$type<AuditAction>().notNull(),
+    targetType: text('target_type').$type<'workspace' | 'user' | 'invite' | 'key' | 'bin' | null>(),
+    targetId: text('target_id'),
+    targetLabel: text('target_label'),
+    details: jsonb('details_json').$type<Record<string, unknown>>(),
+    createdAt: timestamptz('created_at').notNull(),
+  },
+  (t) => [index('audit_entries_workspace_id_created_at_idx').on(t.workspaceId, t.createdAt)],
+);
+
 export const workspaces = pgTable('workspaces', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
+  retentionSeconds: integer('retention_seconds'),
   createdAt: timestamptz('created_at').notNull(),
 });
 

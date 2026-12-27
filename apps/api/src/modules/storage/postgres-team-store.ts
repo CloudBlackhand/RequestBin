@@ -1,10 +1,11 @@
 import type { WorkspaceRole } from '@requestbin/shared';
-import { and, asc, count, desc, eq, gt, isNull, lte, sql } from 'drizzle-orm';
-import { apiKeys, invites, memberships, sessions, users, workspaces } from '../../db/schema';
+import { and, asc, count, desc, eq, gt, isNull, lt, lte, sql } from 'drizzle-orm';
+import { apiKeys, auditEntries, invites, memberships, sessions, users, workspaces } from '../../db/schema';
 import type { Database } from './postgres-store';
 import {
   EmailTakenError,
   type ApiKeyRecord,
+  type AuditEntryRecord,
   type InviteAcceptance,
   type InviteRecord,
   type MemberChange,
@@ -297,6 +298,40 @@ export class PostgresTeamStore implements TeamStore {
       )
       .returning({ id: invites.id });
     return rows.length > 0;
+  }
+
+  async createAuditEntries(entries: AuditEntryRecord[]) {
+    if (entries.length > 0) await this.db.insert(auditEntries).values(entries);
+  }
+
+  async listAuditEntries(workspaceId: string, page: { limit: number; offset: number }) {
+    return this.db
+      .select()
+      .from(auditEntries)
+      .where(eq(auditEntries.workspaceId, workspaceId))
+      .orderBy(desc(auditEntries.createdAt), desc(auditEntries.id))
+      .limit(page.limit)
+      .offset(page.offset);
+  }
+
+  async deleteAuditEntriesBefore(workspaceId: string, cutoff: Date) {
+    const rows = await this.db
+      .delete(auditEntries)
+      .where(and(eq(auditEntries.workspaceId, workspaceId), lt(auditEntries.createdAt, cutoff)))
+      .returning({ id: auditEntries.id });
+    return rows.length;
+  }
+
+  async setWorkspaceRetention(id: string, retentionSeconds: number | null) {
+    await this.db.update(workspaces).set({ retentionSeconds }).where(eq(workspaces.id, id));
+  }
+
+  async listRetentionPolicies() {
+    const rows = await this.db
+      .select({ workspaceId: workspaces.id, retentionSeconds: workspaces.retentionSeconds })
+      .from(workspaces)
+      .where(sql`${workspaces.retentionSeconds} is not null`);
+    return rows.map((r) => ({ workspaceId: r.workspaceId, retentionSeconds: r.retentionSeconds! }));
   }
 
   async createApiKey(key: ApiKeyRecord) {
